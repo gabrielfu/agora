@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -68,33 +67,9 @@ type Request struct {
 	Method  string  `yaml:"method"`
 	URL     string  `yaml:"url"`
 	Body    string  `yaml:"body"` // JSON text. Older files stored a list of byte values.
-	Params  KVPairs `yaml:"params,omitempty"`
+	Params  KVPairs `yaml:"params"`
 	Headers KVPairs `yaml:"headers"`
 	Auth    string  `yaml:"auth"`
-}
-
-// MarshalYAML writes the query into url and omits params.
-// Params stays in memory as the editor cache. Older files are the only
-// place that field is read.
-func (r Request) MarshalYAML() (any, error) {
-	type stored struct {
-		ID      string  `yaml:"id"`
-		Name    string  `yaml:"name"`
-		Method  string  `yaml:"method"`
-		URL     string  `yaml:"url"`
-		Body    string  `yaml:"body"`
-		Headers KVPairs `yaml:"headers"`
-		Auth    string  `yaml:"auth"`
-	}
-	return stored{
-		ID:      r.ID,
-		Name:    r.Name,
-		Method:  r.Method,
-		URL:     r.URL,
-		Body:    r.Body,
-		Headers: r.Headers,
-		Auth:    r.Auth,
-	}, nil
 }
 
 // UnmarshalYAML accepts a string body and the legacy list of byte integers.
@@ -126,7 +101,6 @@ func (r *Request) UnmarshalYAML(node *yaml.Node) error {
 		Headers: aux.Headers,
 		Auth:    aux.Auth,
 	}
-	r.absorbParams()
 	return nil
 }
 
@@ -158,13 +132,12 @@ func decodeBodyNode(node *yaml.Node) (string, error) {
 }
 
 // NewRequest creates a new request with a random id.
-func NewRequest(method, rawURL string) *Request {
-	r := &Request{
+func NewRequest(method, url string) *Request {
+	return &Request{
 		ID:     RandomID(),
 		Method: method,
+		URL:    url,
 	}
-	r.SetURL(rawURL)
-	return r
 }
 
 func (r Request) Copy() Request {
@@ -197,12 +170,12 @@ func (r *Request) WithBody(body string) *Request {
 }
 
 func (r *Request) WithParam(key, value string) *Request {
-	r.setQuery(append(cloneKVPairs(r.Params), KVPair{Key: key, Value: value}))
+	r.Params = append(r.Params, KVPair{Key: key, Value: value})
 	return r
 }
 
 func (r *Request) WithParams(params KVPairs) *Request {
-	r.setQuery(params)
+	r.Params = params
 	return r
 }
 
@@ -232,23 +205,19 @@ func (r *Request) RemoveParamI(index int) {
 	if index < 0 || index >= len(r.Params) {
 		return
 	}
-	next := cloneKVPairs(r.Params)
-	next = append(next[:index], next[index+1:]...)
-	r.setQuery(next)
+	r.Params = append(r.Params[:index], r.Params[index+1:]...)
 }
 
 func (r *Request) RemoveParam(key, value string) {
-	r.setQuery(r.Params.Remove(key, value))
+	r.Params = r.Params.Remove(key, value)
 }
 
 func (r *Request) UpdateParam(index int, key, value string) {
 	if index < 0 || index >= len(r.Params) {
 		return
 	}
-	next := cloneKVPairs(r.Params)
-	next[index].Key = key
-	next[index].Value = value
-	r.setQuery(next)
+	r.Params[index].Key = key
+	r.Params[index].Value = value
 }
 
 func (r *Request) RemoveHeaderI(index int) {
@@ -264,113 +233,6 @@ func (r *Request) UpdateHeader(index int, key, value string) {
 	r.Headers[index].Value = value
 }
 
-// SetURL stores the URL as typed. A URL that parses replaces Params with
-// its query, in order. A URL that does not parse leaves Params unchanged.
-func (r *Request) SetURL(raw string) {
-	r.URL = raw
-	pairs, err := queryPairs(raw)
-	if err != nil {
-		return
-	}
-	r.Params = pairs
-}
-
-// absorbParams folds a legacy params list onto the URL query.
-// Files written by this version omit params, so a second load does not
-// append them again. The URL text is left unchanged when params is empty.
-func (r *Request) absorbParams() {
-	u, err := url.Parse(r.URL)
-	if err != nil {
-		return
-	}
-	pairs := parseRawQuery(u.RawQuery)
-	if len(r.Params) > 0 {
-		pairs = append(pairs, cloneKVPairs(r.Params)...)
-		next, err := replaceRawQuery(r.URL, pairs)
-		if err != nil {
-			return
-		}
-		r.URL = next
-	}
-	r.Params = pairs
-}
-
-func (r *Request) setQuery(pairs KVPairs) {
-	next, err := replaceRawQuery(r.URL, pairs)
-	if err != nil {
-		return
-	}
-	r.URL = next
-	r.Params = cloneKVPairs(pairs)
-}
-
-func queryPairs(rawURL string) (KVPairs, error) {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return nil, err
-	}
-	return parseRawQuery(u.RawQuery), nil
-}
-
-func parseRawQuery(raw string) KVPairs {
-	if raw == "" {
-		return nil
-	}
-	parts := strings.Split(raw, "&")
-	out := make(KVPairs, 0, len(parts))
-	for _, part := range parts {
-		if part == "" {
-			continue
-		}
-		key, val, _ := strings.Cut(part, "=")
-		out = append(out, KVPair{Key: queryUnescape(key), Value: queryUnescape(val)})
-	}
-	return out
-}
-
-func encodeQuery(pairs KVPairs) string {
-	if len(pairs) == 0 {
-		return ""
-	}
-	parts := make([]string, len(pairs))
-	for i, kv := range pairs {
-		parts[i] = queryEscape(kv.Key) + "=" + queryEscape(kv.Value)
-	}
-	return strings.Join(parts, "&")
-}
-
-// queryEscape matches QueryEscape, except a space is %20 rather than +.
-func queryEscape(s string) string {
-	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
-}
-
-// replaceRawQuery rewrites only the query. The text before ? and the
-// fragment after # stay as they were typed.
-func replaceRawQuery(raw string, pairs KVPairs) (string, error) {
-	if _, err := url.Parse(raw); err != nil {
-		return "", err
-	}
-	base, frag, hasFrag := strings.Cut(raw, "#")
-	if i := strings.Index(base, "?"); i >= 0 {
-		base = base[:i]
-	}
-	if encoded := encodeQuery(pairs); encoded != "" {
-		base += "?" + encoded
-	}
-	if hasFrag {
-		base += "#" + frag
-	}
-	return base, nil
-}
-
-func queryUnescape(s string) string {
-	v, err := url.QueryUnescape(s)
-	if err != nil {
-		return s
-	}
-	return v
-}
-
 func compactJSON(s string) (string, error) {
 	var buf bytes.Buffer
 	if err := json.Compact(&buf, []byte(s)); err != nil {
@@ -381,9 +243,9 @@ func compactJSON(s string) (string, error) {
 
 // Execute sends the request and reads the response body.
 // A non-2xx status is returned as a response, not an error.
-// The URL is sent as stored, including its query. An empty body sends no
-// body. A non-empty body must be JSON and is sent compacted. Auth, when
-// set, is the Authorization header.
+// Query pairs in the URL and in Params are both sent. The stored URL and
+// Params are left unchanged. An empty body sends no body. A non-empty body
+// must be JSON and is sent compacted. Auth, when set, is the Authorization header.
 func (r *Request) Execute(ctx context.Context) (*Response, error) {
 	return r.execute(ctx, defaultHTTPClient)
 }
@@ -409,6 +271,12 @@ func (r *Request) execute(ctx context.Context, client *http.Client) (*Response, 
 	if err != nil {
 		return nil, err
 	}
+
+	query := httpReq.URL.Query()
+	for _, kv := range r.Params {
+		query.Add(kv.Key, kv.Value)
+	}
+	httpReq.URL.RawQuery = query.Encode()
 
 	for _, kv := range r.Headers {
 		httpReq.Header.Add(kv.Key, kv.Value)

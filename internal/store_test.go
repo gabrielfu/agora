@@ -96,7 +96,7 @@ func TestRequestYAMLBodyRoundTripAndLegacyList(t *testing.T) {
 	}
 }
 
-func TestLegacyParamsFoldIntoURLOnce(t *testing.T) {
+func TestParamsStaySeparateFromURL(t *testing.T) {
 	dir := t.TempDir()
 	store, err := NewRequestFileStore(dir)
 	if err != nil {
@@ -109,9 +109,7 @@ func TestLegacyParamsFoldIntoURLOnce(t *testing.T) {
 		"url: http://example.com/items?a=1\n" +
 		"params:\n" +
 		"    - key: b\n" +
-		"      value: \"2\"\n" +
-		"    - key: a\n" +
-		"      value: \"9\"\n"
+		"      value: \"2\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "legacyparams"), []byte(legacy), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -119,11 +117,15 @@ func TestLegacyParamsFoldIntoURLOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.URL != "http://example.com/items?a=1&b=2&a=9" {
+	if loaded.URL != "http://example.com/items?a=1" {
 		t.Fatalf("url %s", loaded.URL)
 	}
-	if len(loaded.Params) != 3 || loaded.Params[2].Key != "a" || loaded.Params[2].Value != "9" {
+	if len(loaded.Params) != 1 || loaded.Params[0].Key != "b" || loaded.Params[0].Value != "2" {
 		t.Fatalf("params %+v", loaded.Params)
+	}
+	loaded.WithParam("c", "3")
+	if loaded.URL != "http://example.com/items?a=1" {
+		t.Fatalf("url changed: %s", loaded.URL)
 	}
 	if err := store.UpdateRequest(loaded); err != nil {
 		t.Fatal(err)
@@ -132,21 +134,11 @@ func TestLegacyParamsFoldIntoURLOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(text), "params:") {
-		t.Fatalf("params written back:\n%s", text)
-	}
-	if !strings.Contains(string(text), "url: http://example.com/items?a=1&b=2&a=9") {
+	if !strings.Contains(string(text), "url: http://example.com/items?a=1") {
 		t.Fatalf("saved url:\n%s", text)
 	}
-	again, err := store.GetRequest("legacyparams")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again.URL != loaded.URL {
-		t.Fatalf("reloaded url %s", again.URL)
-	}
-	if len(again.Params) != 3 {
-		t.Fatalf("reloaded params %+v", again.Params)
+	if !strings.Contains(string(text), "key: c") {
+		t.Fatalf("param was not saved:\n%s", text)
 	}
 }
 

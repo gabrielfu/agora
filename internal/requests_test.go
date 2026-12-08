@@ -73,11 +73,11 @@ func TestExecuteJSONBody(t *testing.T) {
 	if got.auth != "Bearer token" {
 		t.Fatalf("auth %s", got.auth)
 	}
-	if got.query != "a=1&b=2&a=9" {
+	if got.query != "a=1&a=9&b=2" {
 		t.Fatalf("query %s", got.query)
 	}
-	if !strings.Contains(req.URL, "a=1&b=2&a=9") {
-		t.Fatalf("url %s", req.URL)
+	if req.URL != server.URL+"/items?a=1" {
+		t.Fatalf("url changed: %s", req.URL)
 	}
 }
 
@@ -224,63 +224,7 @@ func TestCopyDoesNotShareParamsOrHeaders(t *testing.T) {
 	if req.Body != `{"a":1}` {
 		t.Fatalf("body changed: %s", req.Body)
 	}
-	if req.URL != "http://example.com?a=1" {
+	if req.URL != "http://example.com" {
 		t.Fatalf("url changed: %s", req.URL)
-	}
-}
-
-func TestSetURLKeepsTypedQueryUntilParamEdit(t *testing.T) {
-	req := NewRequest(http.MethodGet, "http://example.com/a/b?b=2&a=hello%20world#frag")
-	if req.URL != "http://example.com/a/b?b=2&a=hello%20world#frag" {
-		t.Fatalf("url %s", req.URL)
-	}
-	if len(req.Params) != 2 || req.Params[0].Key != "b" || req.Params[0].Value != "2" {
-		t.Fatalf("params %+v", req.Params)
-	}
-	if req.Params[1].Key != "a" || req.Params[1].Value != "hello world" {
-		t.Fatalf("params %+v", req.Params)
-	}
-	req.WithParam("c", "3")
-	if req.URL != "http://example.com/a/b?b=2&a=hello%20world&c=3#frag" {
-		t.Fatalf("url %s", req.URL)
-	}
-	req.UpdateParam(1, "a", "x y")
-	if req.URL != "http://example.com/a/b?b=2&a=x%20y&c=3#frag" {
-		t.Fatalf("url %s", req.URL)
-	}
-	req.RemoveParamI(0)
-	if req.URL != "http://example.com/a/b?a=x%20y&c=3#frag" {
-		t.Fatalf("url %s", req.URL)
-	}
-	req.RemoveParamI(0)
-	req.RemoveParamI(0)
-	if req.URL != "http://example.com/a/b#frag" {
-		t.Fatalf("url %s", req.URL)
-	}
-}
-
-func TestSetURLLeavesParamsWhenUnparseable(t *testing.T) {
-	req := NewRequest(http.MethodGet, "http://example.com?a=1")
-	req.SetURL("http://[::1")
-	if req.URL != "http://[::1" {
-		t.Fatalf("url %s", req.URL)
-	}
-	if len(req.Params) != 1 || req.Params[0].Key != "a" || req.Params[0].Value != "1" {
-		t.Fatalf("params %+v", req.Params)
-	}
-	req.WithParam("b", "2")
-	if req.URL != "http://[::1" {
-		t.Fatalf("url rewritten: %s", req.URL)
-	}
-	if len(req.Params) != 1 {
-		t.Fatalf("params %+v", req.Params)
-	}
-}
-
-func TestQueryEscapeKeepsPlusAndSpace(t *testing.T) {
-	req := NewRequest(http.MethodGet, "http://example.com/search")
-	req.WithParam("q", "a+b c")
-	if req.URL != "http://example.com/search?q=a%2Bb%20c" {
-		t.Fatalf("url %s", req.URL)
 	}
 }
