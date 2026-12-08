@@ -9,15 +9,6 @@ import (
 
 const DEFAULT_COLLECTION_NAME = "default"
 
-// default: ~/.agora
-func defaultRootDir() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".agora"), nil
-}
-
 type CollectionStore struct {
 	root              string
 	currentCollection string
@@ -56,11 +47,7 @@ func validateCollectionName(name string) error {
 }
 
 func NewDefaultCollectionStore() (*CollectionStore, error) {
-	dir, err := defaultRootDir()
-	if err != nil {
-		return nil, err
-	}
-	return NewCollectionStore(dir)
+	return OpenWorkspace("")
 }
 
 func (c *CollectionStore) Root() string {
