@@ -245,6 +245,7 @@ func (m *RootModel) setFocus(v views.View) {
 	}
 	m.navigation.SetFocus(v)
 	m.refreshResponseHints()
+	m.refreshRequestHints()
 }
 
 func (m *RootModel) refreshResponseHints() {
@@ -252,6 +253,13 @@ func (m *RootModel) refreshResponseHints() {
 		return
 	}
 	m.navigation.SetContent(renderKeyHints(responsePaneHints(m.responsePane.ShowingHistory())))
+}
+
+func (m *RootModel) refreshRequestHints() {
+	if m.focus != views.RequestPaneView {
+		return
+	}
+	m.navigation.SetContent(renderKeyHints(requestPaneHints(m.requestPane.ShowingAuth())))
 }
 
 func (m *RootModel) updatePanes(msg tea.Msg) tea.Cmd {
@@ -269,7 +277,7 @@ func (m *RootModel) updateDialogFocus() {
 		return
 	}
 	switch m.dctx.Dialog().(type) {
-	case *dialogs.SelectMethodDialog:
+	case *dialogs.SelectMethodDialog, *dialogs.SelectListDialog:
 		m.setFocus(views.SelectMethodDialogView)
 	case *dialogs.TextInputDialog, *dialogs.DoubleTextInputDialog:
 		m.setFocus(views.TextInputDialogView)
@@ -337,6 +345,7 @@ func (m *RootModel) updateFocusedPane(msg tea.Msg) tea.Cmd {
 func (m *RootModel) finish(cmds ...tea.Cmd) (tea.Model, tea.Cmd) {
 	m.responsePane.Refresh()
 	m.refreshResponseHints()
+	m.refreshRequestHints()
 	return m, tea.Batch(cmds...)
 }
 

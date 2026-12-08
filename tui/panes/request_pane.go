@@ -23,6 +23,7 @@ const (
 	requestParamsTab requestPaneTab = iota
 	requestBodyTab
 	requestHeadersTab
+	requestAuthTab
 )
 
 func updateParamCmdFunc(cursor int, key string) dialogs.TextInputCmdFunc {
@@ -71,6 +72,7 @@ type RequestPaneModel struct {
 	textInputDialog       dialogs.TextInputDialog
 	doubleTextInputDialog dialogs.DoubleTextInputDialog
 	textAreaDialog        dialogs.TextAreaDialog
+	selectListDialog      dialogs.SelectListDialog
 	viewport              viewport.Model
 	table                 selectableTable
 }
@@ -107,8 +109,9 @@ func NewRequestPaneModel(rctx *states.RequestContext, dctx *states.DialogContext
 			nil,
 			views.RequestPaneView,
 		),
-		table:    t,
-		viewport: viewport.New(),
+		selectListDialog: dialogs.NewSelectListDialog(views.RequestPaneView),
+		table:            t,
+		viewport:         viewport.New(),
 	}
 }
 
@@ -138,14 +141,15 @@ func (m RequestPaneModel) renderTabBar() string {
 }
 
 func (m *RequestPaneModel) switchTab(direction int) {
-	m.tab = requestPaneTab((int(m.tab) + direction + 3) % 3)
+	n := len(requestTabLabels())
+	m.tab = requestPaneTab((int(m.tab) + direction + n) % n)
 }
 
 func (m RequestPaneModel) generateStyle() lipgloss.Style {
 	var footer []string
 	if m.tab == requestBodyTab && m.viewport.TotalLineCount() > 0 {
 		footer = append(footer, fmt.Sprintf("%3.f%%", m.viewport.ScrollPercent()*100))
-	} else if m.tab == requestParamsTab || m.tab == requestHeadersTab {
+	} else if m.tab == requestParamsTab || m.tab == requestHeadersTab || m.tab == requestAuthTab {
 		footer = append(footer, tableFooter(&m.table))
 	}
 	border := styles.GenerateBorder(
@@ -167,6 +171,7 @@ func (m *RequestPaneModel) handleUpdateParam() tea.Cmd {
 	if err != nil {
 		return nil
 	}
+	m.textInputDialog.SetTitle([]string{"Param"})
 	m.textInputDialog.SetCmdFunc(updateParamCmdFunc(cursor, key))
 	m.textInputDialog.SetPrompt(focusedStyle.Render(key + "="))
 	m.textInputDialog.SetValue(value)
@@ -197,6 +202,7 @@ func (m *RequestPaneModel) handleUpdateHeader() tea.Cmd {
 	if err != nil {
 		return nil
 	}
+	m.textInputDialog.SetTitle([]string{"Header"})
 	m.textInputDialog.SetCmdFunc(updateHeaderCmdFunc(cursor, key))
 	m.textInputDialog.SetPrompt(focusedStyle.Render(key + "="))
 	m.textInputDialog.SetValue(value)
@@ -240,6 +246,129 @@ func (m *RequestPaneModel) handleDeleteBody() tea.Cmd {
 	})
 }
 
+type authRow struct {
+	id    string
+	label string
+	value string
+}
+
+func authRows(auth internal.Auth) []authRow {
+	rows := []authRow{{id: "type", label: "Type", value: auth.KindLabel()}}
+	if auth.Type == internal.AuthNone && auth.Legacy != "" {
+		return append(rows, authRow{id: "legacy", label: "Authorization", value: auth.Legacy})
+	}
+	switch auth.Type {
+	case internal.AuthAPIKey:
+		rows = append(rows,
+			authRow{id: "key", label: "Key", value: auth.Key},
+			authRow{id: "value", label: "Value", value: auth.Value},
+			authRow{id: "in", label: "Add to", value: auth.InLabel()},
+		)
+	case internal.AuthBasic:
+		rows = append(rows,
+			authRow{id: "username", label: "Username", value: auth.Username},
+			authRow{id: "password", label: "Password", value: auth.Password},
+		)
+	case internal.AuthBearer:
+		rows = append(rows, authRow{id: "token", label: "Token", value: auth.Token})
+	}
+	return rows
+}
+
+func (m *RequestPaneModel) authAtCursor() (authRow, bool) {
+	if m.rctx.Empty() {
+		return authRow{}, false
+	}
+	rows := authRows(m.rctx.Request().Auth)
+	cursor := m.table.Cursor()
+	if cursor < 0 || cursor >= len(rows) {
+		return authRow{}, false
+	}
+	return rows[cursor], true
+}
+
+func (m *RequestPaneModel) handleEditAuth() tea.Cmd {
+	row, ok := m.authAtCursor()
+	if !ok {
+		return nil
+	}
+	switch row.id {
+	case "type":
+		return m.openAuthKindDialog()
+	case "in":
+		return m.openAuthInDialog()
+	default:
+		return m.openAuthFieldDialog(row)
+	}
+}
+
+func (m *RequestPaneModel) openAuthKindDialog() tea.Cmd {
+	options := []string{"No auth", "API key", "Basic", "Bearer"}
+	selected := 0
+	current := m.rctx.Request().Auth.KindLabel()
+	for i, option := range options {
+		if option == current {
+			selected = i
+		}
+	}
+	m.selectListDialog.SetOptions("Type", options, selected, func(choice string) tea.Cmd {
+		return messages.UpdateRequestCmd(func(r *internal.Request) {
+			kind, ok := internal.AuthKindFromLabel(choice)
+			if !ok {
+				return
+			}
+			r.Auth.SetKind(kind)
+		})
+	})
+	m.dctx.SetDialog(&m.selectListDialog)
+	return nil
+}
+
+func (m *RequestPaneModel) openAuthInDialog() tea.Cmd {
+	options := []string{"Header", "Query"}
+	selected := 0
+	if m.rctx.Request().Auth.In == internal.AuthInQuery {
+		selected = 1
+	}
+	m.selectListDialog.SetOptions("Add to", options, selected, func(choice string) tea.Cmd {
+		return messages.UpdateRequestCmd(func(r *internal.Request) {
+			r.Auth.In = internal.AuthInFromLabel(choice)
+		})
+	})
+	m.dctx.SetDialog(&m.selectListDialog)
+	return nil
+}
+
+func (m *RequestPaneModel) openAuthFieldDialog(row authRow) tea.Cmd {
+	id := row.id
+	m.textInputDialog.SetTitle([]string{row.label})
+	m.textInputDialog.SetCmdFunc(func(value string) tea.Cmd {
+		return messages.UpdateRequestCmd(func(r *internal.Request) {
+			r.Auth.SetField(id, value)
+		})
+	})
+	m.textInputDialog.SetPrompt("")
+	m.textInputDialog.SetValue(row.value)
+	m.dctx.SetDialog(&m.textInputDialog)
+	return m.textInputDialog.Focus()
+}
+
+func (m *RequestPaneModel) handleDeleteAuth() tea.Cmd {
+	row, ok := m.authAtCursor()
+	if !ok {
+		return nil
+	}
+	id := row.id
+	return messages.UpdateRequestCmd(func(r *internal.Request) {
+		r.Auth.Clear(id)
+	})
+}
+
+// ShowingAuth reports whether the auth form is the visible tab.
+func (m RequestPaneModel) ShowingAuth() bool {
+	return m.tab == requestAuthTab
+}
+
 // Refresh refreshes the table items based on the current tab.
 func (m *RequestPaneModel) Refresh() {
 	rows := make([]row, 0)
@@ -257,6 +386,11 @@ func (m *RequestPaneModel) Refresh() {
 	case requestHeadersTab:
 		for _, kv := range m.rctx.Request().Headers {
 			rows = append(rows, row{kv.Key, kv.Value})
+		}
+		m.table.SetRows(rows)
+	case requestAuthTab:
+		for _, field := range authRows(m.rctx.Request().Auth) {
+			rows = append(rows, row{field.label, field.value})
 		}
 		m.table.SetRows(rows)
 	case requestBodyTab:
@@ -296,6 +430,8 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 						return m.handleUpdateHeader()
 					case requestBodyTab:
 						return m.handleUpdateBody()
+					case requestAuthTab:
+						return m.handleEditAuth()
 					}
 				case "n":
 					switch m.tab {
@@ -314,6 +450,8 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 						return m.handleDeleteHeader()
 					case requestBodyTab:
 						return m.handleDeleteBody()
+					case requestAuthTab:
+						return m.handleDeleteAuth()
 					}
 				}
 			}
@@ -347,7 +485,7 @@ func (m *RequestPaneModel) Focus() {
 }
 
 func requestTabLabels() []string {
-	return []string{"Params", "Body", "Headers"}
+	return []string{"Params", "Body", "Headers", "Auth"}
 }
 
 // Click handles a left click. x and y are inside the pane border.
@@ -371,6 +509,8 @@ func (m *RequestPaneModel) Click(x, y int) {
 		n = len(m.rctx.Request().Params)
 	case requestHeadersTab:
 		n = len(m.rctx.Request().Headers)
+	case requestAuthTab:
+		n = len(authRows(m.rctx.Request().Auth))
 	}
 	index := visibleTableRow(m.table, y-2)
 	if index < 0 || index >= n {
@@ -404,7 +544,7 @@ func (m RequestPaneModel) View() string {
 	text = m.renderTabBar()
 	if !m.rctx.Empty() {
 		switch m.tab {
-		case requestParamsTab, requestHeadersTab:
+		case requestParamsTab, requestHeadersTab, requestAuthTab:
 			text += m.table.View()
 		case requestBodyTab:
 			text += m.viewport.View()

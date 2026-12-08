@@ -73,6 +73,10 @@ func (m *TextInputDialog) SetCmdFunc(cmdFunc TextInputCmdFunc) {
 	m.submitCmdFunc = cmdFunc
 }
 
+func (m *TextInputDialog) SetTitle(title []string) {
+	m.title = title
+}
+
 func (m *TextInputDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {

@@ -49,7 +49,7 @@ func TestExecuteJSONBody(t *testing.T) {
 		WithParam("a", "9").
 		WithHeader("Content-Type", "application/json").
 		WithHeader("Authorization", "should-be-replaced").
-		WithAuth("Bearer token")
+		WithAuth(Auth{Type: AuthBearer, Token: "token"})
 
 	resp, err := req.Execute(context.Background())
 	if err != nil {
@@ -210,11 +210,13 @@ func TestCopyDoesNotShareParamsOrHeaders(t *testing.T) {
 	req := NewRequest(http.MethodGet, "http://example.com").
 		WithParam("a", "1").
 		WithHeader("Accept", "application/json").
-		WithBody(`{"a":1}`)
+		WithBody(`{"a":1}`).
+		WithAuth(Auth{Type: AuthBearer, Token: "secret"})
 	copied := req.Copy()
 	copied.UpdateParam(0, "b", "2")
 	copied.UpdateHeader(0, "Accept", "text/plain")
 	copied.Body = "changed"
+	copied.Auth.Token = "other"
 	if req.Params[0].Key != "a" || req.Params[0].Value != "1" {
 		t.Fatalf("params changed: %+v", req.Params)
 	}
@@ -223,6 +225,9 @@ func TestCopyDoesNotShareParamsOrHeaders(t *testing.T) {
 	}
 	if req.Body != `{"a":1}` {
 		t.Fatalf("body changed: %s", req.Body)
+	}
+	if req.Auth.Token != "secret" {
+		t.Fatalf("auth changed: %+v", req.Auth)
 	}
 	if req.URL != "http://example.com" {
 		t.Fatalf("url changed: %s", req.URL)

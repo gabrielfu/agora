@@ -62,17 +62,23 @@ func TestTabIndex(t *testing.T) {
 	if tabIndex(labels, 16) != 2 || tabIndex(labels, 22) != 2 {
 		t.Fatal("headers")
 	}
-	if tabIndex(labels, 23) != -1 || tabIndex(labels, -1) != -1 {
+	if tabIndex(labels, 23) != -1 || tabIndex(labels, 25) != -1 {
+		t.Fatal("separator")
+	}
+	if tabIndex(labels, 26) != 3 || tabIndex(labels, 29) != 3 {
+		t.Fatal("auth")
+	}
+	if tabIndex(labels, 30) != -1 || tabIndex(labels, -1) != -1 {
 		t.Fatal("outside")
 	}
 }
 
 func TestBodyTabPrecedesHeaders(t *testing.T) {
 	req := requestTabLabels()
-	if len(req) != 3 || req[0] != "Params" || req[1] != "Body" || req[2] != "Headers" {
+	if len(req) != 4 || req[0] != "Params" || req[1] != "Body" || req[2] != "Headers" || req[3] != "Auth" {
 		t.Fatalf("request tabs %v", req)
 	}
-	if requestParamsTab != 0 || requestBodyTab != 1 || requestHeadersTab != 2 {
+	if requestParamsTab != 0 || requestBodyTab != 1 || requestHeadersTab != 2 || requestAuthTab != 3 {
 		t.Fatal("request tab indexes")
 	}
 	res := responseTabLabels()
