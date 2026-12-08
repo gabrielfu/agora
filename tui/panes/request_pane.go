@@ -21,8 +21,8 @@ type requestPaneTab int
 
 const (
 	requestParamsTab requestPaneTab = iota
-	requestHeadersTab
 	requestBodyTab
+	requestHeadersTab
 )
 
 func updateParamCmdFunc(cursor int, key string) dialogs.TextInputCmdFunc {
@@ -347,7 +347,7 @@ func (m *RequestPaneModel) Focus() {
 }
 
 func requestTabLabels() []string {
-	return []string{"Params", "Headers", "Body"}
+	return []string{"Params", "Body", "Headers"}
 }
 
 // Click handles a left click. x and y are inside the pane border.

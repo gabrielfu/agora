@@ -46,21 +46,45 @@ func TestEmptyTableFooterStaysZero(t *testing.T) {
 }
 
 func TestTabIndex(t *testing.T) {
-	labels := []string{"Params", "Headers", "Body"}
+	labels := requestTabLabels()
 	if tabIndex(labels, 0) != 0 || tabIndex(labels, 5) != 0 {
 		t.Fatal("params")
 	}
 	if tabIndex(labels, 6) != -1 || tabIndex(labels, 8) != -1 {
 		t.Fatal("separator")
 	}
-	if tabIndex(labels, 9) != 1 {
-		t.Fatal("headers")
-	}
-	if tabIndex(labels, 19) != 2 || tabIndex(labels, 22) != 2 {
+	if tabIndex(labels, 9) != 1 || tabIndex(labels, 12) != 1 {
 		t.Fatal("body")
+	}
+	if tabIndex(labels, 13) != -1 || tabIndex(labels, 15) != -1 {
+		t.Fatal("separator")
+	}
+	if tabIndex(labels, 16) != 2 || tabIndex(labels, 22) != 2 {
+		t.Fatal("headers")
 	}
 	if tabIndex(labels, 23) != -1 || tabIndex(labels, -1) != -1 {
 		t.Fatal("outside")
+	}
+}
+
+func TestBodyTabPrecedesHeaders(t *testing.T) {
+	req := requestTabLabels()
+	if len(req) != 3 || req[0] != "Params" || req[1] != "Body" || req[2] != "Headers" {
+		t.Fatalf("request tabs %v", req)
+	}
+	if requestParamsTab != 0 || requestBodyTab != 1 || requestHeadersTab != 2 {
+		t.Fatal("request tab indexes")
+	}
+	res := responseTabLabels()
+	if len(res) != 3 || res[0] != "Body" || res[1] != "Headers" || res[2] != "History" {
+		t.Fatalf("response tabs %v", res)
+	}
+	if responseBodyTab != 0 || responseHeadersTab != 1 || responseHistoryTab != 2 {
+		t.Fatal("response tab indexes")
+	}
+	pane := NewResponsePaneModel(states.NewRequestContext())
+	if pane.tab != responseBodyTab {
+		t.Fatalf("response opens on tab %d", pane.tab)
 	}
 }
 

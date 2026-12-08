@@ -102,7 +102,7 @@ func responsePaneHints(history bool) []keyHint {
 	if history {
 		return []keyHint{
 			{label: "Open body", key: "<enter>"},
-			{label: "Headers", key: "<]>"},
+			{label: "Body", key: "<]>"},
 			{label: "Back", key: "<esc>"},
 		}
 	}

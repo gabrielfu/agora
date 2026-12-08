@@ -20,8 +20,8 @@ import (
 type responsePaneTab int
 
 const (
-	responseHeadersTab responsePaneTab = iota
-	responseBodyTab
+	responseBodyTab responsePaneTab = iota
+	responseHeadersTab
 	responseHistoryTab
 	responseTabCount
 )
@@ -54,7 +54,7 @@ func NewResponsePaneModel(rctx *states.RequestContext) ResponsePaneModel {
 	history.KeyMap.HalfPageDown.SetEnabled(false)
 	return ResponsePaneModel{
 		rctx:         rctx,
-		tab:          responseHeadersTab,
+		tab:          responseBodyTab,
 		table:        t,
 		historyTable: history,
 		viewport:     viewport.New(),
@@ -312,7 +312,7 @@ func (m *ResponsePaneModel) Focus() {
 }
 
 func responseTabLabels() []string {
-	return []string{"Headers", "Body", "History"}
+	return []string{"Body", "Headers", "History"}
 }
 
 // ShowingHistory reports whether the history list is the visible tab.
