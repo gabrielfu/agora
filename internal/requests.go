@@ -69,7 +69,7 @@ type Request struct {
 	Body    string  `yaml:"body"` // JSON text. Older files stored a list of byte values.
 	Params  KVPairs `yaml:"params"`
 	Headers KVPairs `yaml:"headers"`
-	Auth    string  `yaml:"auth"`
+	Auth    Auth    `yaml:"auth,omitempty"`
 }
 
 // UnmarshalYAML accepts a string body and the legacy list of byte integers.
@@ -82,12 +82,16 @@ func (r *Request) UnmarshalYAML(node *yaml.Node) error {
 		Body    yaml.Node `yaml:"body"`
 		Params  KVPairs   `yaml:"params"`
 		Headers KVPairs   `yaml:"headers"`
-		Auth    string    `yaml:"auth"`
+		Auth    yaml.Node `yaml:"auth"`
 	}
 	if err := node.Decode(&aux); err != nil {
 		return err
 	}
 	body, err := decodeBodyNode(&aux.Body)
+	if err != nil {
+		return err
+	}
+	auth, err := decodeAuthNode(&aux.Auth)
 	if err != nil {
 		return err
 	}
@@ -99,7 +103,7 @@ func (r *Request) UnmarshalYAML(node *yaml.Node) error {
 		Body:    body,
 		Params:  aux.Params,
 		Headers: aux.Headers,
-		Auth:    aux.Auth,
+		Auth:    auth,
 	}
 	return nil
 }
@@ -189,7 +193,7 @@ func (r *Request) WithHeaders(headers KVPairs) *Request {
 	return r
 }
 
-func (r *Request) WithAuth(auth string) *Request {
+func (r *Request) WithAuth(auth Auth) *Request {
 	r.Auth = auth
 	return r
 }
@@ -245,7 +249,8 @@ func compactJSON(s string) (string, error) {
 // A non-2xx status is returned as a response, not an error.
 // Query pairs in the URL and in Params are both sent. The stored URL and
 // Params are left unchanged. An empty body sends no body. A non-empty body
-// must be JSON and is sent compacted. Auth, when set, is the Authorization header.
+// must be JSON and is sent compacted. Auth is applied to the outgoing
+// request and does not change the stored URL, params, or headers.
 func (r *Request) Execute(ctx context.Context) (*Response, error) {
 	return r.execute(ctx, defaultHTTPClient)
 }
@@ -276,7 +281,6 @@ func (r *Request) execute(ctx context.Context, client *http.Client) (*Response, 
 	for _, kv := range r.Params {
 		query.Add(kv.Key, kv.Value)
 	}
-	httpReq.URL.RawQuery = query.Encode()
 
 	for _, kv := range r.Headers {
 		httpReq.Header.Add(kv.Key, kv.Value)
@@ -284,9 +288,8 @@ func (r *Request) execute(ctx context.Context, client *http.Client) (*Response, 
 	if body != nil && httpReq.Header.Get("Content-Type") == "" {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
-	if r.Auth != "" {
-		httpReq.Header.Set("Authorization", r.Auth)
-	}
+	r.Auth.apply(httpReq.Header, query)
+	httpReq.URL.RawQuery = query.Encode()
 
 	resp, err := client.Do(httpReq)
 	if err != nil {
