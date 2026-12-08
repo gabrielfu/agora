@@ -320,7 +320,7 @@ func TestMouseClickFocusesPaneAndSelectsRow(t *testing.T) {
 		t.Fatal("body is visible before the tab click")
 	}
 	request := paneRectFor(t, model, views.RequestPaneView)
-	model.Update(leftClick(request.x+1+19, request.y+1))
+	model.Update(leftClick(request.x+1+len("Params - "), request.y+1))
 	if model.focus != views.RequestPaneView {
 		t.Fatalf("focus %v", model.focus)
 	}
@@ -383,8 +383,6 @@ func TestMouseWheelScrollsResponseWithoutFocus(t *testing.T) {
 	}
 	model.rctx.SetResult(internal.NewResponse(200, []byte(strings.Repeat("line\n", 80)), nil), nil, time.Millisecond)
 	model.responsePane.Refresh()
-	model.setFocus(views.ResponsePaneView)
-	model.Update(key("]"))
 	model.setFocus(views.CollectionPaneView)
 	before := viewContent(model)
 	rect := paneRectFor(t, model, views.ResponsePaneView)
@@ -484,7 +482,6 @@ func TestLayoutFitsWindow(t *testing.T) {
 	model.rctx.SetResult(internal.NewResponse(200, []byte(strings.Repeat("response body text ", 40)), nil), nil, time.Millisecond)
 	model.responsePane.Refresh()
 	model.setFocus(views.ResponsePaneView)
-	model.Update(key("]"))
 	lines := strings.Split(viewContent(model), "\n")
 	if len(lines) > 40 {
 		t.Fatalf("%d lines", len(lines))

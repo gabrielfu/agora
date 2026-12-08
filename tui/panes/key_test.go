@@ -123,6 +123,7 @@ func TestResponseKeysStayOnTheVisibleTab(t *testing.T) {
 		{Key: "C", Value: "3"},
 	}), nil, 0)
 	pane.Refresh()
+	pane.tab = responseHeadersTab
 
 	pane.Update(press("j"))
 	if pane.table.Cursor() != 1 {

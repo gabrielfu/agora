@@ -157,7 +157,6 @@ func TestFailedAttemptIsKeptInHistory(t *testing.T) {
 		t.Fatalf("%+v", entries)
 	}
 	model.setFocus(views.ResponsePaneView)
-	model.Update(key("]"))
 	view := viewContent(model)
 	if !strings.Contains(view, "Error") || !strings.Contains(view, "valid json") {
 		t.Fatalf("view %q", view)
@@ -376,7 +375,7 @@ func TestResponsePaneShowsHistoryFromTheModel(t *testing.T) {
 	if !strings.Contains(model.navigation.View(), "Open body: <enter>") {
 		t.Fatalf("hints %q", model.navigation.View())
 	}
-	model.Update(key("["))
+	model.Update(key("]"))
 	view = viewContent(model)
 	if !strings.Contains(view, "older-body") || !strings.Contains(view, "2/2") {
 		t.Fatalf("body view %q", view)
