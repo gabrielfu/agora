@@ -96,6 +96,60 @@ func TestRequestYAMLBodyRoundTripAndLegacyList(t *testing.T) {
 	}
 }
 
+func TestLegacyParamsFoldIntoURLOnce(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewRequestFileStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := "" +
+		"id: legacyparams\n" +
+		"name: q\n" +
+		"method: GET\n" +
+		"url: http://example.com/items?a=1\n" +
+		"params:\n" +
+		"    - key: b\n" +
+		"      value: \"2\"\n" +
+		"    - key: a\n" +
+		"      value: \"9\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "legacyparams"), []byte(legacy), 0644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.GetRequest("legacyparams")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.URL != "http://example.com/items?a=1&b=2&a=9" {
+		t.Fatalf("url %s", loaded.URL)
+	}
+	if len(loaded.Params) != 3 || loaded.Params[2].Key != "a" || loaded.Params[2].Value != "9" {
+		t.Fatalf("params %+v", loaded.Params)
+	}
+	if err := store.UpdateRequest(loaded); err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(filepath.Join(dir, "legacyparams"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(text), "params:") {
+		t.Fatalf("params written back:\n%s", text)
+	}
+	if !strings.Contains(string(text), "url: http://example.com/items?a=1&b=2&a=9") {
+		t.Fatalf("saved url:\n%s", text)
+	}
+	again, err := store.GetRequest("legacyparams")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.URL != loaded.URL {
+		t.Fatalf("reloaded url %s", again.URL)
+	}
+	if len(again.Params) != 3 {
+		t.Fatalf("reloaded params %+v", again.Params)
+	}
+}
+
 func TestListRequestsRepairsCatalogWithoutPanicking(t *testing.T) {
 	dir := t.TempDir()
 	store, err := NewRequestFileStore(dir)

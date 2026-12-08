@@ -13,7 +13,7 @@ import (
 
 func updateUrlCmd(url string) tea.Cmd {
 	return messages.UpdateRequestCmd(func(r *internal.Request) {
-		r.URL = url
+		r.SetURL(url)
 	})
 }
 
