@@ -73,9 +73,25 @@ func TestWorkspaceDirSeparatesProjectsFromDefault(t *testing.T) {
 	if firstDir == secondDir || firstDir == def {
 		t.Fatalf("dirs %s %s %s", def, firstDir, secondDir)
 	}
-	prefix := filepath.Join(home, "workspaces", "path") + string(filepath.Separator)
-	if !strings.HasPrefix(firstDir, prefix) {
+	parent := filepath.Join(home, "workspaces")
+	rel, err := filepath.Rel(parent, firstDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(rel, string(filepath.Separator)) || !strings.HasPrefix(rel, "--") {
 		t.Fatalf("project workspace %s", firstDir)
+	}
+}
+
+func TestWorkspaceDirFlattensAbsolutePath(t *testing.T) {
+	home := t.TempDir()
+	got, err := workspaceDir(home, "/home/user/code/my-api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(home, "workspaces", "--home--user--code--my-api")
+	if got != want {
+		t.Fatalf("dir %s want %s", got, want)
 	}
 }
 
@@ -306,22 +322,34 @@ func TestCopyDirFallbackCopiesCollections(t *testing.T) {
 }
 
 func TestWorkspacePathEncoding(t *testing.T) {
-	parts, err := workspacePathParts("/home/user/proj")
+	parts, err := workspacePathParts("/home/user/code/my-api")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(parts, "/") != "home/user/proj" {
-		t.Fatalf("parts %v", parts)
+	name, err := workspaceFolderName(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "--home--user--code--my-api" {
+		t.Fatalf("name %s", name)
 	}
 	windowsParts, err := workspacePathParts(`C:\Users\me\proj`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(windowsParts, "/") != "C/Users/me/proj" {
-		t.Fatalf("windows parts %v", windowsParts)
+	windowsName, err := workspaceFolderName(windowsParts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if windowsName != "--C--Users--me--proj" {
+		t.Fatalf("windows name %s", windowsName)
 	}
 	if _, err := workspacePathParts("/"); err == nil {
 		t.Fatal("expected filesystem root to be rejected")
+	}
+	long := strings.Repeat("a", 200)
+	if _, err := workspaceFolderName([]string{long, long}); err == nil {
+		t.Fatal("expected a too-long workspace name to be rejected")
 	}
 	if _, err := splitSafePath(".."); err == nil {
 		t.Fatal("expected error")

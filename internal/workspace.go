@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	workspacesDirName = "workspaces"
-	defaultWorkspace  = "default"
-	pathWorkspacesDir = "path"
+	workspacesDirName      = "workspaces"
+	defaultWorkspace       = "default"
+	workspacePathSeparator = "--"
+	maxWorkspaceNameLen    = 255
 )
 
 // AgoraHome is the directory that holds every workspace.
@@ -62,10 +63,21 @@ func workspaceDir(home, project string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	all := make([]string, 0, 3+len(parts))
-	all = append(all, home, workspacesDirName, pathWorkspacesDir)
-	all = append(all, parts...)
-	return filepath.Join(all...), nil
+	name, err := workspaceFolderName(parts)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, workspacesDirName, name), nil
+}
+
+// workspaceFolderName flattens an absolute path into one directory name.
+// /home/user/code/my-api becomes --home--user--code--my-api.
+func workspaceFolderName(parts []string) (string, error) {
+	name := workspacePathSeparator + strings.Join(parts, workspacePathSeparator)
+	if len(name) > maxWorkspaceNameLen {
+		return "", fmt.Errorf("workspace path is too long")
+	}
+	return name, nil
 }
 
 func canonicalProjectPath(project string) (string, error) {

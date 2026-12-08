@@ -48,13 +48,13 @@ agora .
 agora /another/project
 ```
 
-Project workspaces mirror the absolute path:
+Project workspaces are a single directory. Each `/` in the absolute path is written as `--`:
 
 ```text
-~/.agora/workspaces/path/home/user/code/my-api/collections/
+~/.agora/workspaces/--home--user--code--my-api/collections/
 ```
 
-`agora .` and `agora /another/project` open the same workspace when `.` is that project. Moving or renaming the project starts a fresh workspace, because the path is the workspace name. The previous collections stay under `workspaces/path/` and can be moved next to the new path.
+`agora .` and `agora /another/project` open the same workspace when `.` is that project. Moving or renaming the project starts a fresh workspace, because the path is the workspace name. The previous directory stays under `workspaces/` and can be renamed to match the new path.
 
 Set `AGORA_HOME` to keep every workspace somewhere other than `$HOME/.agora`:
 
