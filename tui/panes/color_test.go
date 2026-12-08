@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/states"
-	"github.com/gabrielfu/agora/tui/styles"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/states"
+	"github.com/gabrielfu/refire/tui/styles"
 )
 
 func TestCollectionRowKeepsMethodColorOnSelection(t *testing.T) {

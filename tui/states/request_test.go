@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gabrielfu/agora/internal"
+	"github.com/gabrielfu/refire/internal"
 )
 
 func TestSetResultSelectsNewestAndKeepsSameRequest(t *testing.T) {

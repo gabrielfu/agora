@@ -13,27 +13,28 @@ const (
 	defaultWorkspace       = "default"
 	workspacePathSeparator = "--"
 	maxWorkspaceNameLen    = 255
+	refireDirName          = ".refire"
 )
 
-// AgoraHome is the directory that holds every workspace.
-// AGORA_HOME overrides it. An empty AGORA_HOME means $HOME/.agora.
-func AgoraHome() (string, error) {
-	if dir := os.Getenv("AGORA_HOME"); dir != "" {
+// RefireHome is the directory that holds every workspace.
+// REFIRE_HOME overrides it. An empty REFIRE_HOME means $HOME/.refire.
+func RefireHome() (string, error) {
+	if dir := os.Getenv("REFIRE_HOME"); dir != "" {
 		return filepath.Abs(dir)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".agora"), nil
+	return filepath.Join(home, refireDirName), nil
 }
 
 // OpenWorkspace opens the collection store for a workspace.
 // An empty project uses the default workspace. Otherwise project is a
-// directory that names the workspace. Files are stored under AgoraHome,
+// directory that names the workspace. Files are stored under RefireHome,
 // not in project.
 func OpenWorkspace(project string) (*CollectionStore, error) {
-	home, err := AgoraHome()
+	home, err := RefireHome()
 	if err != nil {
 		return nil, err
 	}
@@ -133,11 +134,11 @@ func splitSafePath(path string) ([]string, error) {
 }
 
 // legacyWorkspaceRoot is the pre-workspace location of collections.
-// The default workspace used to live directly in the agora home directory.
-// A project workspace used to live in <project>/.agora.
+// The default workspace used to live directly in the home directory.
+// A project workspace used to live in <project>/.refire.
 func legacyWorkspaceRoot(project string) (string, bool, error) {
 	if project == "" {
-		home, err := AgoraHome()
+		home, err := RefireHome()
 		if err != nil {
 			return "", false, err
 		}
@@ -147,7 +148,7 @@ func legacyWorkspaceRoot(project string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return filepath.Join(abs, ".agora"), true, nil
+	return filepath.Join(abs, refireDirName), true, nil
 }
 
 // relocateCollections moves collections from a legacy root into destRoot.

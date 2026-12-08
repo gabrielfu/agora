@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/messages"
-	"github.com/gabrielfu/agora/tui/states"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/messages"
+	"github.com/gabrielfu/refire/tui/states"
 )
 
 func press(s string) tea.KeyPressMsg {

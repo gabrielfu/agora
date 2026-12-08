@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/states"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/states"
 )
 
 func TestVisibleTableRowFollowsScroll(t *testing.T) {

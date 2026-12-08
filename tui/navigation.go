@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/gabrielfu/agora/tui/views"
+	"github.com/gabrielfu/refire/tui/views"
 )
 
 type keyHint struct {

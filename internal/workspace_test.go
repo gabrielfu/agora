@@ -7,21 +7,21 @@ import (
 	"testing"
 )
 
-func TestAgoraHomeUsesEnvOrUserHome(t *testing.T) {
+func TestRefireHomeUsesEnvOrUserHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("AGORA_HOME", "")
-	got, err := AgoraHome()
+	t.Setenv("REFIRE_HOME", "")
+	got, err := RefireHome()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != filepath.Join(home, ".agora") {
+	if got != filepath.Join(home, ".refire") {
 		t.Fatalf("home %s", got)
 	}
 
 	override := filepath.Join(t.TempDir(), "custom")
-	t.Setenv("AGORA_HOME", override)
-	got, err = AgoraHome()
+	t.Setenv("REFIRE_HOME", override)
+	got, err = RefireHome()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestAgoraHomeUsesEnvOrUserHome(t *testing.T) {
 	}
 }
 
-func TestAgoraHomeResolvesRelativeOverride(t *testing.T) {
+func TestRefireHomeResolvesRelativeOverride(t *testing.T) {
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -40,12 +40,12 @@ func TestAgoraHomeResolvesRelativeOverride(t *testing.T) {
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AGORA_HOME", "agora-data")
-	got, err := AgoraHome()
+	t.Setenv("REFIRE_HOME", "refire-data")
+	got, err := RefireHome()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != filepath.Join(dir, "agora-data") {
+	if got != filepath.Join(dir, "refire-data") {
 		t.Fatalf("relative home %s", got)
 	}
 }
@@ -142,13 +142,13 @@ func TestSymlinkedProjectUsesTargetPath(t *testing.T) {
 func TestOpenWorkspaceDoesNotWriteIntoProject(t *testing.T) {
 	home := t.TempDir()
 	project := t.TempDir()
-	t.Setenv("AGORA_HOME", home)
+	t.Setenv("REFIRE_HOME", home)
 	store, err := OpenWorkspace(project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(project, ".agora")); !os.IsNotExist(err) {
-		t.Fatalf("project .agora err %v", err)
+	if _, err := os.Stat(filepath.Join(project, ".refire")); !os.IsNotExist(err) {
+		t.Fatalf("project .refire err %v", err)
 	}
 	want, err := workspaceDir(home, project)
 	if err != nil {
@@ -168,7 +168,7 @@ func TestOpenWorkspaceDoesNotWriteIntoProject(t *testing.T) {
 
 func TestOpenWorkspaceMigratesLegacyDefaultCollections(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("AGORA_HOME", home)
+	t.Setenv("REFIRE_HOME", home)
 	legacy := filepath.Join(home, "collections", "default", "saved")
 	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
 		t.Fatal(err)
@@ -200,11 +200,11 @@ func TestOpenWorkspaceMigratesLegacyDefaultCollections(t *testing.T) {
 	}
 }
 
-func TestOpenWorkspaceMigratesProjectDotAgora(t *testing.T) {
+func TestOpenWorkspaceMigratesProjectDotRefire(t *testing.T) {
 	home := t.TempDir()
 	project := t.TempDir()
-	t.Setenv("AGORA_HOME", home)
-	legacy := filepath.Join(project, ".agora", "collections", "default", "saved")
+	t.Setenv("REFIRE_HOME", home)
+	legacy := filepath.Join(project, ".refire", "collections", "default", "saved")
 	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -224,16 +224,16 @@ func TestOpenWorkspaceMigratesProjectDotAgora(t *testing.T) {
 	if string(data) != "id: saved\n" {
 		t.Fatalf("data %q", data)
 	}
-	if _, err := os.Stat(filepath.Join(project, ".agora")); !os.IsNotExist(err) {
-		t.Fatalf("project .agora err %v", err)
+	if _, err := os.Stat(filepath.Join(project, ".refire")); !os.IsNotExist(err) {
+		t.Fatalf("project .refire err %v", err)
 	}
 }
 
 func TestProjectMigrationKeepsForeignFiles(t *testing.T) {
 	home := t.TempDir()
 	project := t.TempDir()
-	t.Setenv("AGORA_HOME", home)
-	legacyRoot := filepath.Join(project, ".agora")
+	t.Setenv("REFIRE_HOME", home)
+	legacyRoot := filepath.Join(project, ".refire")
 	legacy := filepath.Join(legacyRoot, "collections", "default", "saved")
 	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
 		t.Fatal(err)
@@ -260,7 +260,7 @@ func TestProjectMigrationKeepsForeignFiles(t *testing.T) {
 func TestMigrationDoesNotReplaceExistingWorkspace(t *testing.T) {
 	home := t.TempDir()
 	project := t.TempDir()
-	t.Setenv("AGORA_HOME", home)
+	t.Setenv("REFIRE_HOME", home)
 	root, err := workspaceDir(home, project)
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestMigrationDoesNotReplaceExistingWorkspace(t *testing.T) {
 	if err := os.WriteFile(current, []byte("new\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	legacy := filepath.Join(project, ".agora", "collections", "default", "saved")
+	legacy := filepath.Join(project, ".refire", "collections", "default", "saved")
 	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
 		t.Fatal(err)
 	}

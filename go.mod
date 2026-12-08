@@ -1,4 +1,4 @@
-module github.com/gabrielfu/agora
+module github.com/gabrielfu/refire
 
 go 1.26.0
 

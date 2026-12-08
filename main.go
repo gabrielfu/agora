@@ -5,14 +5,14 @@ import (
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui"
 )
 
 func Run() error {
-	// Collections are stored under $AGORA_HOME (default $HOME/.agora), one
+	// Collections are stored under $REFIRE_HOME (default $HOME/.refire), one
 	// subdirectory per workspace. A directory argument selects which
-	// workspace to open. Agora does not write into that directory.
+	// workspace to open. Refire does not write into that directory.
 	project := ""
 	if len(os.Args) > 1 {
 		project = os.Args[1]
