@@ -1,9 +1,8 @@
 package panes
 
 import (
-	"github.com/charmbracelet/bubbles/table"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/dialogs"
 	"github.com/gabrielfu/agora/tui/messages"
@@ -19,7 +18,7 @@ type CollectionPaneModel struct {
 
 	collection     string
 	requests       []internal.Request
-	table          table.Model
+	table          selectableTable
 	cursor         int
 	rctx           *states.RequestContext
 	dctx           *states.DialogContext
@@ -27,22 +26,16 @@ type CollectionPaneModel struct {
 }
 
 func NewCollectionPaneModel(rctx *states.RequestContext, dctx *states.DialogContext, collection string) CollectionPaneModel {
-	t := table.New(
-		table.WithColumns(makeCollectionColumns(0)),
-		table.WithRows(make([]table.Row, 0)),
-		table.WithFocused(true),
-		table.WithStyles(tableStyles()),
-		// UNSTABLE: StyleFunc feature was removed from 0.19.0
-		// see https://github.com/charmbracelet/bubbles/pull/586
-		// we are using a commit before 0.19.0
-		// 549d0767b3edee6301709463ace03de1aa5ae72c
-		table.WithStyleFunc(func(row, col int, value string) lipgloss.Style {
+	t := newSelectableTable(
+		makeCollectionColumns(0),
+		tableStyles(),
+		func(row, col int, value string) lipgloss.Style {
 			if col == 0 { // is method column
 				color := styles.GetMethodColor(value)
 				return lipgloss.NewStyle().Foreground(lipgloss.Color(color))
 			}
 			return lipgloss.NewStyle()
-		}),
+		},
 	)
 
 	// disable "u" and "d"
@@ -64,8 +57,8 @@ func NewCollectionPaneModel(rctx *states.RequestContext, dctx *states.DialogCont
 	}
 }
 
-func makeCollectionColumns(width int) []table.Column {
-	return []table.Column{
+func makeCollectionColumns(width int) []column {
+	return []column{
 		{Title: "Method", Width: 6},
 		{Title: "URL", Width: max(0, width-6)},
 	}
@@ -92,9 +85,8 @@ func (m *CollectionPaneModel) SetCollection(collection string) {
 
 func (m *CollectionPaneModel) SetRequests(requests []internal.Request) {
 	m.requests = requests
-	var rows []table.Row
+	var rows []row
 	for _, request := range requests {
-		// TODO: cell level color doesn't work yet for bubbles table
 		method := styles.RenderMethod(request.Method)
 		var display string
 		if request.Name != "" {
@@ -104,7 +96,7 @@ func (m *CollectionPaneModel) SetRequests(requests []internal.Request) {
 		} else {
 			display = "untitled"
 		}
-		rows = append(rows, table.Row{method, display})
+		rows = append(rows, row{method, display})
 	}
 	m.table.SetRows(rows)
 	switch {
@@ -143,11 +135,7 @@ func (m CollectionPaneModel) generateStyle() lipgloss.Style {
 		},
 		m.width,
 	)
-	return lipgloss.NewStyle().
-		BorderStyle(border).
-		BorderForeground(lipgloss.Color(m.borderColor)).
-		Width(m.width).
-		Height(m.height)
+	return styles.SizedBorder(border, m.borderColor, m.width, m.height, true)
 }
 
 func (m *CollectionPaneModel) Blur() {
@@ -181,7 +169,7 @@ func (m *CollectionPaneModel) Scroll(delta int) {
 
 func (m *CollectionPaneModel) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "x":
 			if m.rctx.Empty() {
@@ -216,6 +204,6 @@ func (m *CollectionPaneModel) Update(msg tea.Msg) tea.Cmd {
 }
 
 func (m CollectionPaneModel) View() string {
-	text := renderTableWithoutHeader(&m.table)
-	return m.generateStyle().Render(text)
+	text := m.table.View()
+	return styles.RenderIn(m.generateStyle(), text)
 }

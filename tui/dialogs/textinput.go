@@ -1,9 +1,9 @@
 package dialogs
 
 import (
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/tui/messages"
 	"github.com/gabrielfu/agora/tui/styles"
 	"github.com/gabrielfu/agora/tui/views"
@@ -24,6 +24,7 @@ type TextInputDialog struct {
 func NewTextInputDialog(maxWidth int, title, footer []string, submitCmdFunc TextInputCmdFunc, exitView views.View) TextInputDialog {
 	t := textinput.New()
 	t.Prompt = ""
+	t.SetWidth(fieldWidth(maxWidth, t.Prompt))
 	return TextInputDialog{
 		width:         maxWidth,
 		maxWidth:      maxWidth,
@@ -37,6 +38,7 @@ func NewTextInputDialog(maxWidth int, title, footer []string, submitCmdFunc Text
 
 func (m *TextInputDialog) SetPrompt(prompt string) {
 	m.textInput.Prompt = prompt
+	m.textInput.SetWidth(fieldWidth(m.width, prompt))
 }
 
 func (m *TextInputDialog) SetValue(value string) {
@@ -53,11 +55,7 @@ func (m TextInputDialog) generateStyle() lipgloss.Style {
 		styles.GenerateBorderOption{Title: m.title, Footer: m.footer},
 		m.width,
 	)
-	return lipgloss.NewStyle().
-		BorderStyle(border).
-		BorderForeground(lipgloss.Color(styles.FocusBorderColor)).
-		Width(m.width).
-		Padding(0, 1)
+	return styles.SizedBorder(border, styles.FocusBorderColor, m.width, 0, false).Padding(0, 1)
 }
 
 func (m TextInputDialog) exit() tea.Cmd {
@@ -66,6 +64,7 @@ func (m TextInputDialog) exit() tea.Cmd {
 
 func (m *TextInputDialog) SetWidth(windowWidth int) {
 	m.width = min(m.maxWidth, windowWidth-4)
+	m.textInput.SetWidth(fieldWidth(m.width, m.textInput.Prompt))
 }
 
 func (m *TextInputDialog) SetHeight(int) {}
@@ -77,11 +76,11 @@ func (m *TextInputDialog) SetCmdFunc(cmdFunc TextInputCmdFunc) {
 func (m *TextInputDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.Type {
-		case tea.KeyEnter:
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "enter":
 			return m, tea.Batch(m.exit(), m.submitCmdFunc(m.textInput.Value()))
-		case tea.KeyCtrlC, tea.KeyEsc:
+		case "ctrl+c", "esc":
 			return m, m.exit()
 		}
 	}
@@ -90,5 +89,5 @@ func (m *TextInputDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 }
 
 func (m *TextInputDialog) View() string {
-	return m.generateStyle().Render(m.textInput.View())
+	return styles.RenderIn(m.generateStyle(), m.textInput.View())
 }

@@ -67,7 +67,7 @@ Collections saved by an older version in `~/.agora/collections`, or in a project
 
 ### Development
 
-Go 1.22 or newer is required. From the repository root, build a binary next to the source and run that file. This uses the code in your checkout, not a binary installed with `go install`.
+Go 1.26 or newer is required. From the repository root, build a binary next to the source and run that file. This uses the code in your checkout, not a binary installed with `go install`.
 
 ```shell
 go build -o agora .

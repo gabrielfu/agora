@@ -1,8 +1,8 @@
 package panes
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/dialogs"
 	"github.com/gabrielfu/agora/tui/messages"
@@ -79,16 +79,12 @@ func (m UrlPaneModel) generateStyle() lipgloss.Style {
 		styles.GenerateBorderOption{Title: title},
 		m.width,
 	)
-	return lipgloss.NewStyle().
-		BorderStyle(border).
-		BorderForeground(lipgloss.Color(m.borderColor)).
-		Width(m.width).
-		Height(m.height)
+	return styles.SizedBorder(border, m.borderColor, m.width, m.height, true)
 }
 
 func (m *UrlPaneModel) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc":
 			return messages.SetFocusCmd(views.CollectionPaneView)
@@ -122,5 +118,5 @@ func (m UrlPaneModel) View() string {
 		u := request.URL
 		text = method + " " + u
 	}
-	return m.generateStyle().Render(text)
+	return styles.RenderIn(m.generateStyle(), text)
 }

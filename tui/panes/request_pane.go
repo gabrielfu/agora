@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/table"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/dialogs"
 	"github.com/gabrielfu/agora/tui/messages"
@@ -73,25 +72,11 @@ type RequestPaneModel struct {
 	doubleTextInputDialog dialogs.DoubleTextInputDialog
 	textAreaDialog        dialogs.TextAreaDialog
 	viewport              viewport.Model
-	table                 table.Model
+	table                 selectableTable
 }
 
 func NewRequestPaneModel(rctx *states.RequestContext, dctx *states.DialogContext) RequestPaneModel {
-	t := table.New(
-		table.WithColumns(makeKeyValueColumns(0)),
-		table.WithRows(make([]table.Row, 0)),
-		table.WithFocused(true),
-		table.WithStyles(tableStyles()),
-		// UNSTABLE: see https://github.com/charmbracelet/bubbles/pull/586
-		table.WithStyleFunc(func(row, col int, value string) lipgloss.Style {
-			if col == 0 { // is key column
-				return lipgloss.NewStyle().
-					Foreground(lipgloss.Color(styles.KeyColor)).
-					Bold(true)
-			}
-			return lipgloss.NewStyle()
-		}),
-	)
+	t := newSelectableTable(makeKeyValueColumns(0), tableStyles(), keyColumnStyle)
 	t.KeyMap.HalfPageUp.SetEnabled(false)
 	t.KeyMap.HalfPageDown.SetEnabled(false)
 	return RequestPaneModel{
@@ -123,7 +108,7 @@ func NewRequestPaneModel(rctx *states.RequestContext, dctx *states.DialogContext
 			views.RequestPaneView,
 		),
 		table:    t,
-		viewport: viewport.New(0, 0),
+		viewport: viewport.New(),
 	}
 }
 
@@ -131,13 +116,13 @@ func (m *RequestPaneModel) SetWidth(width int) {
 	m.width = width
 	m.table.SetWidth(width)
 	m.table.SetColumns(makeKeyValueColumns(width))
-	m.viewport.Width = width - 2
+	m.viewport.SetWidth(width - 2)
 }
 
 func (m *RequestPaneModel) SetHeight(height int) {
 	m.height = height
 	m.table.SetHeight(height - 1)
-	m.viewport.Height = height - 2
+	m.viewport.SetHeight(height - 2)
 }
 
 func (m *RequestPaneModel) SetBorderColor(color string) {
@@ -174,11 +159,7 @@ func (m RequestPaneModel) generateStyle() lipgloss.Style {
 	// make the corner for the tab bar
 	border.Left = border.Left + border.MiddleLeft + strings.Repeat(border.Left, m.height)
 	border.Right = border.Right + border.MiddleRight + strings.Repeat(border.Right, m.height)
-	return lipgloss.NewStyle().
-		BorderStyle(border).
-		BorderForeground(lipgloss.Color(m.borderColor)).
-		Width(m.width).
-		Height(m.height)
+	return styles.SizedBorder(border, m.borderColor, m.width, m.height, true)
 }
 
 func (m *RequestPaneModel) handleUpdateParam() tea.Cmd {
@@ -261,7 +242,7 @@ func (m *RequestPaneModel) handleDeleteBody() tea.Cmd {
 
 // Refresh refreshes the table items based on the current tab.
 func (m *RequestPaneModel) Refresh() {
-	rows := make([]table.Row, 0)
+	rows := make([]row, 0)
 	if m.rctx.Empty() {
 		m.viewport.SetContent("")
 		m.table.SetRows(rows)
@@ -270,12 +251,12 @@ func (m *RequestPaneModel) Refresh() {
 	switch m.tab {
 	case requestParamsTab:
 		for _, kv := range m.rctx.Request().Params {
-			rows = append(rows, table.Row{kv.Key, kv.Value})
+			rows = append(rows, row{kv.Key, kv.Value})
 		}
 		m.table.SetRows(rows)
 	case requestHeadersTab:
 		for _, kv := range m.rctx.Request().Headers {
-			rows = append(rows, table.Row{kv.Key, kv.Value})
+			rows = append(rows, row{kv.Key, kv.Value})
 		}
 		m.table.SetRows(rows)
 	case requestBodyTab:
@@ -294,7 +275,7 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 		refresh bool
 	)
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.dctx.Empty() {
 			switch msg.String() {
 			case "esc":
@@ -401,9 +382,9 @@ func (m *RequestPaneModel) Scroll(delta int) {
 	}
 	if m.tab == requestBodyTab {
 		if delta < 0 {
-			m.viewport.LineUp(-delta)
+			m.viewport.ScrollUp(-delta)
 		} else {
-			m.viewport.LineDown(delta)
+			m.viewport.ScrollDown(delta)
 		}
 		return
 	}
@@ -420,10 +401,10 @@ func (m RequestPaneModel) View() string {
 	if !m.rctx.Empty() {
 		switch m.tab {
 		case requestParamsTab, requestHeadersTab:
-			text += renderTableWithoutHeader(&m.table)
+			text += m.table.View()
 		case requestBodyTab:
 			text += m.viewport.View()
 		}
 	}
-	return m.generateStyle().Render(text)
+	return styles.RenderIn(m.generateStyle(), text)
 }

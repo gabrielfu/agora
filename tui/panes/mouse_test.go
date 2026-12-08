@@ -4,21 +4,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/table"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/states"
 )
 
 func TestVisibleTableRowFollowsScroll(t *testing.T) {
-	rows := make([]table.Row, 30)
+	rows := make([]row, 30)
 	for i := range rows {
-		rows[i] = table.Row{"GET", "row"}
+		rows[i] = row{"GET", "row"}
 	}
-	tbl := table.New(
-		table.WithColumns([]table.Column{{Title: "M", Width: 6}, {Title: "U", Width: 10}}),
-		table.WithRows(rows),
-		table.WithFocused(true),
+	tbl := newSelectableTable(
+		[]column{{Title: "M", Width: 6}, {Title: "U", Width: 10}},
+		tableStyles(),
+		nil,
 	)
+	tbl.SetRows(rows)
 	tbl.SetHeight(6)
 	tbl.SetCursor(0)
 	if got := visibleTableRow(tbl, 0); got != 0 {
@@ -30,6 +30,18 @@ func TestVisibleTableRowFollowsScroll(t *testing.T) {
 	}
 	if visibleTableRow(tbl, 0) < 0 {
 		t.Fatal("negative row")
+	}
+}
+
+func TestEmptyTableFooterStaysZero(t *testing.T) {
+	tbl := newSelectableTable(nil, tableStyles(), nil)
+	tbl.SetRows(nil)
+	tbl.SetCursor(0)
+	if tbl.Cursor() != -1 {
+		t.Fatalf("cursor %d", tbl.Cursor())
+	}
+	if got := tableFooter(&tbl); got != "0 / 0" {
+		t.Fatalf("footer %q", got)
 	}
 }
 
@@ -63,11 +75,11 @@ func TestResponseBodyScroll(t *testing.T) {
 	pane.Refresh()
 	pane.tab = responseBodyTab
 	pane.Scroll(3)
-	if pane.viewport.YOffset != 3 {
-		t.Fatalf("offset %d", pane.viewport.YOffset)
+	if pane.viewport.YOffset() != 3 {
+		t.Fatalf("offset %d", pane.viewport.YOffset())
 	}
 	pane.Scroll(-3)
-	if pane.viewport.YOffset != 0 {
-		t.Fatalf("offset %d", pane.viewport.YOffset)
+	if pane.viewport.YOffset() != 0 {
+		t.Fatalf("offset %d", pane.viewport.YOffset())
 	}
 }
