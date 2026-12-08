@@ -28,21 +28,42 @@ go install github.com/gabrielfu/agora
 
 ### Usage
 
-Run `agora` anywhere. Data will be saved in the default directory `$HOME/.agora`.
+Run `agora` anywhere. Collections are stored under `$HOME/.agora`, in one subdirectory per workspace. `agora` with no arguments opens the default workspace:
 
 ```shell
 agora
 ```
 
-Alternatively, you can save your data in your project directory to have a separate workspace.
+```text
+~/.agora/workspaces/default/collections/
+```
+
+Pass a directory to open a separate workspace for that project. The directory only selects the workspace. Agora does not create a `.agora` directory inside it.
 
 ```shell
-# this will read and write data to `./.agora`
+# workspace for the current directory
 agora .
 
-# this will read and write data to `/another/project/.agora`
+# workspace for another project
 agora /another/project
 ```
+
+Project workspaces mirror the absolute path:
+
+```text
+~/.agora/workspaces/path/home/user/code/my-api/collections/
+```
+
+`agora .` and `agora /another/project` open the same workspace when `.` is that project. Moving or renaming the project starts a fresh workspace, because the path is the workspace name. The previous collections stay under `workspaces/path/` and can be moved next to the new path.
+
+Set `AGORA_HOME` to keep every workspace somewhere other than `$HOME/.agora`:
+
+```shell
+AGORA_HOME=/tmp/agora-dev agora
+AGORA_HOME=/tmp/agora-dev agora .
+```
+
+Collections saved by an older version in `~/.agora/collections`, or in a project `.agora` directory, are moved into the matching workspace the next time that workspace is opened. An empty project `.agora` directory is removed. Other files left in that directory are left in place.
 
 ### Development
 
@@ -55,14 +76,11 @@ go build -o agora .
 
 On Windows the output file is `agora.exe`. Run `agora.exe`.
 
-The binary uses the same data paths as a release build. `./agora` reads and writes `$HOME/.agora`. Pass a directory when you want a workspace that stays separate from your real data:
+The binary uses the same data paths as a release build. `./agora` reads and writes `$HOME/.agora/workspaces/default`. Point `AGORA_HOME` at a scratch directory when you want that data kept away from your real collections:
 
 ```shell
-# reads and writes `./.agora`
-./agora .
-
-# reads and writes `/tmp/agora-dev/.agora`
-./agora /tmp/agora-dev
+AGORA_HOME=/tmp/agora-dev ./agora
+AGORA_HOME=/tmp/agora-dev ./agora .
 ```
 
 Run the test suite with:

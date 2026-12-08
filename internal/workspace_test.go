@@ -1,0 +1,345 @@
+package internal
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAgoraHomeUsesEnvOrUserHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("AGORA_HOME", "")
+	got, err := AgoraHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != filepath.Join(home, ".agora") {
+		t.Fatalf("home %s", got)
+	}
+
+	override := filepath.Join(t.TempDir(), "custom")
+	t.Setenv("AGORA_HOME", override)
+	got, err = AgoraHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != override {
+		t.Fatalf("override %s", got)
+	}
+}
+
+func TestAgoraHomeResolvesRelativeOverride(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	defer func() { _ = os.Chdir(wd) }()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGORA_HOME", "agora-data")
+	got, err := AgoraHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != filepath.Join(dir, "agora-data") {
+		t.Fatalf("relative home %s", got)
+	}
+}
+
+func TestWorkspaceDirSeparatesProjectsFromDefault(t *testing.T) {
+	home := t.TempDir()
+	def, err := workspaceDir(home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if def != filepath.Join(home, "workspaces", "default") {
+		t.Fatalf("default %s", def)
+	}
+
+	first := t.TempDir()
+	second := t.TempDir()
+	firstDir, err := workspaceDir(home, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondDir, err := workspaceDir(home, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstDir == secondDir || firstDir == def {
+		t.Fatalf("dirs %s %s %s", def, firstDir, secondDir)
+	}
+	prefix := filepath.Join(home, "workspaces", "path") + string(filepath.Separator)
+	if !strings.HasPrefix(firstDir, prefix) {
+		t.Fatalf("project workspace %s", firstDir)
+	}
+}
+
+func TestRelativeAndAbsoluteProjectShareWorkspace(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	absDir, err := workspaceDir(home, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(wd) }()
+	if err := os.Chdir(project); err != nil {
+		t.Fatal(err)
+	}
+	relDir, err := workspaceDir(home, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if absDir != relDir {
+		t.Fatalf("abs %s rel %s", absDir, relDir)
+	}
+}
+
+func TestSymlinkedProjectUsesTargetPath(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(project, link); err != nil {
+		t.Fatal(err)
+	}
+	target, err := workspaceDir(home, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viaLink, err := workspaceDir(home, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target != viaLink {
+		t.Fatalf("target %s link %s", target, viaLink)
+	}
+}
+
+func TestOpenWorkspaceDoesNotWriteIntoProject(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	t.Setenv("AGORA_HOME", home)
+	store, err := OpenWorkspace(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(project, ".agora")); !os.IsNotExist(err) {
+		t.Fatalf("project .agora err %v", err)
+	}
+	want, err := workspaceDir(home, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.Root() != want {
+		t.Fatalf("root %s want %s", store.Root(), want)
+	}
+	info, err := os.Stat(store.CollectionDir(DEFAULT_COLLECTION_NAME))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.IsDir() {
+		t.Fatal("default collection missing")
+	}
+}
+
+func TestOpenWorkspaceMigratesLegacyDefaultCollections(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("AGORA_HOME", home)
+	legacy := filepath.Join(home, "collections", "default", "saved")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("id: saved\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(home, "notes.txt")
+	if err := os.WriteFile(keep, []byte("keep\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := OpenWorkspace("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(store.Root(), "collections", "default", "saved")
+	if _, err := os.Stat(moved); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "collections")); !os.IsNotExist(err) {
+		t.Fatalf("legacy collections err %v", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatal(err)
+	}
+	if store.Root() != filepath.Join(home, "workspaces", "default") {
+		t.Fatalf("root %s", store.Root())
+	}
+}
+
+func TestOpenWorkspaceMigratesProjectDotAgora(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	t.Setenv("AGORA_HOME", home)
+	legacy := filepath.Join(project, ".agora", "collections", "default", "saved")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("id: saved\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := OpenWorkspace(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(store.Root(), "collections", "default", "saved")
+	data, err := os.ReadFile(moved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "id: saved\n" {
+		t.Fatalf("data %q", data)
+	}
+	if _, err := os.Stat(filepath.Join(project, ".agora")); !os.IsNotExist(err) {
+		t.Fatalf("project .agora err %v", err)
+	}
+}
+
+func TestProjectMigrationKeepsForeignFiles(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	t.Setenv("AGORA_HOME", home)
+	legacyRoot := filepath.Join(project, ".agora")
+	legacy := filepath.Join(legacyRoot, "collections", "default", "saved")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("id: saved\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	note := filepath.Join(legacyRoot, "notes.txt")
+	if err := os.WriteFile(note, []byte("keep\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := OpenWorkspace(project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(note); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(legacyRoot, "collections")); !os.IsNotExist(err) {
+		t.Fatalf("legacy collections err %v", err)
+	}
+}
+
+func TestMigrationDoesNotReplaceExistingWorkspace(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	t.Setenv("AGORA_HOME", home)
+	root, err := workspaceDir(home, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(root, "collections", "default", "current")
+	if err := os.MkdirAll(filepath.Dir(current), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(current, []byte("new\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(project, ".agora", "collections", "default", "saved")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("old\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := OpenWorkspace(project); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "new\n" {
+		t.Fatalf("current %q", data)
+	}
+	old, err := os.ReadFile(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(old) != "old\n" {
+		t.Fatalf("legacy %q", old)
+	}
+}
+
+func TestCopyDirFallbackCopiesCollections(t *testing.T) {
+	src := t.TempDir()
+	dst := filepath.Join(t.TempDir(), "collections")
+	file := filepath.Join(src, "default", "saved")
+	if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("id: saved\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyDir(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dst, "default", "saved"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "id: saved\n" {
+		t.Fatalf("copied %q", data)
+	}
+}
+
+func TestWorkspacePathEncoding(t *testing.T) {
+	parts, err := workspacePathParts("/home/user/proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(parts, "/") != "home/user/proj" {
+		t.Fatalf("parts %v", parts)
+	}
+	windowsParts, err := workspacePathParts(`C:\Users\me\proj`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(windowsParts, "/") != "C/Users/me/proj" {
+		t.Fatalf("windows parts %v", windowsParts)
+	}
+	if _, err := workspacePathParts("/"); err == nil {
+		t.Fatal("expected filesystem root to be rejected")
+	}
+	if _, err := splitSafePath(".."); err == nil {
+		t.Fatal("expected error")
+	}
+	leaf := filepath.Join(t.TempDir(), "sub", "leaf")
+	if err := os.MkdirAll(leaf, 0755); err != nil {
+		t.Fatal(err)
+	}
+	messy := filepath.Join(leaf, "..", "..", "sub", "leaf")
+	cleaned, err := canonicalProjectPath(messy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.EvalSymlinks(leaf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cleaned != want {
+		t.Fatalf("cleaned %s want %s", cleaned, want)
+	}
+}
