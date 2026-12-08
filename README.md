@@ -97,11 +97,11 @@ make test
 - [X] Multiple collections
 - [X] All data saved locally
 - [X] Response history
+- [X] Authentication helper (no auth, API key as a header or query parameter, basic auth, bearer token)
 - [X] Support Linux, MacOS and Windows
 
 #### Coming Soon
 
-- [ ] Authentication helper (no auth, API key as a header or query parameter, basic auth, bearer token)
 - [ ] Environments
 - [ ] Request timeout
 - [ ] File upload
