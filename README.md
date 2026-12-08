@@ -97,7 +97,11 @@ make test
 - [X] Multiple collections
 - [X] All data saved locally
 - [X] Response history
-- [X] Authentication helper (no auth, API key as a header or query parameter, basic auth, bearer token)
+- [X] Authentication helper
+    - No auth
+    - API key as a header or query parameter
+    - Basic auth
+    - Bearer token
 - [X] Support Linux, MacOS and Windows
 
 #### Coming Soon
@@ -106,3 +110,5 @@ make test
 - [ ] Request timeout
 - [ ] File upload
 - [ ] Non JSON body
+- [ ] Authentication helper
+    - OAuth 2.0
