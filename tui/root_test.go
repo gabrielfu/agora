@@ -28,7 +28,11 @@ func newTestModel(t *testing.T) *RootModel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := NewRootModel(collectionStore, requestStore, WithCollectionPaneWidth(0.33))
+	historyStore, err := internal.NewHistoryFileStore(collectionStore.CurrentCollectionHistoryDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := NewRootModel(collectionStore, requestStore, historyStore, WithCollectionPaneWidth(0.33))
 	model.Init()
 	model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	return model

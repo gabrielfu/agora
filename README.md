@@ -38,6 +38,8 @@ agora
 ~/.agora/workspaces/default/collections/
 ```
 
+Each request keeps its recent responses in that collection's `history` directory, next to `requests`.
+
 Pass a directory to open a separate workspace for that project. The directory only selects the workspace. Agora does not create a `.agora` directory inside it.
 
 ```shell
@@ -94,11 +96,11 @@ make test
 - [X] Send HTTP requests (only JSON body supported)
 - [X] Multiple collections
 - [X] All data saved locally
+- [X] Response history
 - [X] Support Linux, MacOS and Windows
 
 #### Coming Soon
 
-- [ ] Response history
 - [ ] Authentication helper
 - [ ] Environments
 - [ ] Request timeout

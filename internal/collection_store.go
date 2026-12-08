@@ -133,3 +133,11 @@ func (c *CollectionStore) CurrentCollectionDir() string {
 func (c *CollectionStore) CurrentCollectionRequestDir() string {
 	return filepath.Join(c.CurrentCollectionDir(), "requests")
 }
+
+func (c *CollectionStore) CollectionHistoryDir(collection string) string {
+	return filepath.Join(c.CollectionDir(collection), "history")
+}
+
+func (c *CollectionStore) CurrentCollectionHistoryDir() string {
+	return c.CollectionHistoryDir(c.currentCollection)
+}

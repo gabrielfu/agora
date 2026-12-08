@@ -27,7 +27,11 @@ func Run() error {
 	if err != nil {
 		return fmt.Errorf("error initializing request store: %v", err)
 	}
-	model := tui.NewRootModel(collectionStore, requestStore, tui.WithCollectionPaneWidth(0.33))
+	historyStore, err := internal.NewHistoryFileStore(collectionStore.CurrentCollectionHistoryDir())
+	if err != nil {
+		return fmt.Errorf("error initializing history store: %v", err)
+	}
+	model := tui.NewRootModel(collectionStore, requestStore, historyStore, tui.WithCollectionPaneWidth(0.33))
 	program := tea.NewProgram(model)
 	_, err = program.Run()
 	return err

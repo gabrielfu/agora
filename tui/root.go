@@ -21,6 +21,7 @@ import (
 type RootModel struct {
 	collectionStore *internal.CollectionStore
 	requestStore    *internal.RequestFileStore
+	historyStore    *internal.HistoryFileStore
 
 	collectionListPane panes.CollectionListPaneModel
 	collectionPane     panes.CollectionPaneModel
@@ -45,6 +46,8 @@ type RootModel struct {
 
 type requestResultMsg struct {
 	id       string
+	method   string
+	url      string
 	gen      uint64
 	resp     *internal.Response
 	err      error
@@ -62,6 +65,7 @@ func WithCollectionPaneWidth(width float32) Options {
 func NewRootModel(
 	collectionStore *internal.CollectionStore,
 	requestStore *internal.RequestFileStore,
+	historyStore *internal.HistoryFileStore,
 	opts ...Options,
 ) *RootModel {
 	rctx := states.NewRequestContext()
@@ -69,6 +73,7 @@ func NewRootModel(
 	m := &RootModel{
 		collectionStore:    collectionStore,
 		requestStore:       requestStore,
+		historyStore:       historyStore,
 		collectionListPane: panes.NewCollectionListPaneModel(dctx),
 		collectionPane:     panes.NewCollectionPaneModel(rctx, dctx, collectionStore.CurrentCollection()),
 		urlPane:            panes.NewUrlPaneModel(rctx, dctx),
@@ -83,7 +88,20 @@ func NewRootModel(
 	for _, opt := range opts {
 		opt(m)
 	}
+	m.rctx.SetHistoryLoader(m.loadHistory)
 	return m
+}
+
+func (m *RootModel) loadHistory(requestID string) []internal.HistoryEntry {
+	if m.historyStore == nil {
+		return nil
+	}
+	entries, err := m.historyStore.List(requestID)
+	if err != nil {
+		m.status = err.Error()
+		return nil
+	}
+	return entries
 }
 
 func (m *RootModel) Init() tea.Cmd {
@@ -125,6 +143,8 @@ func (m *RootModel) beginExec() tea.Cmd {
 		resp, err := req.Execute(ctx)
 		return requestResultMsg{
 			id:       req.ID,
+			method:   req.Method,
+			url:      req.URL,
 			gen:      gen,
 			resp:     resp,
 			err:      err,
@@ -162,13 +182,17 @@ func (m *RootModel) useCollection(name string) error {
 			return err
 		}
 	}
-	dir := filepath.Join(m.collectionStore.CollectionDir(name), "requests")
-	requestStore, err := internal.NewRequestFileStore(dir)
+	requestStore, err := internal.NewRequestFileStore(filepath.Join(m.collectionStore.CollectionDir(name), "requests"))
+	if err != nil {
+		return err
+	}
+	historyStore, err := internal.NewHistoryFileStore(m.collectionStore.CollectionHistoryDir(name))
 	if err != nil {
 		return err
 	}
 	m.collectionStore.SetCurrentCollection(name)
 	m.requestStore = requestStore
+	m.historyStore = historyStore
 	m.collectionPane.SetCollection(name)
 	m.cancelExec()
 	m.rctx.Clear()
@@ -220,6 +244,14 @@ func (m *RootModel) setFocus(v views.View) {
 		m.responsePane.Focus()
 	}
 	m.navigation.SetFocus(v)
+	m.refreshResponseHints()
+}
+
+func (m *RootModel) refreshResponseHints() {
+	if m.focus != views.ResponsePaneView {
+		return
+	}
+	m.navigation.SetContent(renderKeyHints(responsePaneHints(m.responsePane.ShowingHistory())))
 }
 
 func (m *RootModel) updatePanes(msg tea.Msg) tea.Cmd {
@@ -304,6 +336,7 @@ func (m *RootModel) updateFocusedPane(msg tea.Msg) tea.Cmd {
 
 func (m *RootModel) finish(cmds ...tea.Cmd) (tea.Model, tea.Cmd) {
 	m.responsePane.Refresh()
+	m.refreshResponseHints()
 	return m, tea.Batch(cmds...)
 }
 
@@ -329,7 +362,15 @@ func (m *RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.rctx.Empty() || m.rctx.Request().ID != msg.id {
 			return m, nil
 		}
-		m.rctx.SetResult(msg.resp, msg.err, msg.duration)
+		entry := internal.NewHistoryEntry(msg.method, msg.url, msg.resp, msg.err, msg.duration)
+		m.rctx.Record(entry)
+		if m.historyStore != nil {
+			if err := m.historyStore.Append(msg.id, entry); err != nil {
+				m.status = err.Error()
+			} else {
+				m.status = ""
+			}
+		}
 		return m.finish()
 	case messages.UpdateRequestMsg:
 		if m.rctx.Empty() {
@@ -344,9 +385,16 @@ func (m *RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if err := m.requestStore.DeleteRequest(msg.ID); err != nil {
 			return m.fail(err)
 		}
+		var historyErr error
+		if m.historyStore != nil {
+			historyErr = m.historyStore.DeleteRequest(msg.ID)
+		}
 		m.cancelExec()
 		m.rctx.Clear()
 		m.status = ""
+		if historyErr != nil {
+			m.status = historyErr.Error()
+		}
 		if err := m.reloadLists(); err != nil {
 			return m.fail(err)
 		}
@@ -365,13 +413,17 @@ func (m *RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.fail(err)
 		}
 		if m.collectionStore.CurrentCollection() == msg.OldName {
-			dir := filepath.Join(m.collectionStore.CollectionDir(msg.NewName), "requests")
-			requestStore, err := internal.NewRequestFileStore(dir)
+			requestStore, err := internal.NewRequestFileStore(filepath.Join(m.collectionStore.CollectionDir(msg.NewName), "requests"))
+			if err != nil {
+				return m.fail(err)
+			}
+			historyStore, err := internal.NewHistoryFileStore(m.collectionStore.CollectionHistoryDir(msg.NewName))
 			if err != nil {
 				return m.fail(err)
 			}
 			m.collectionStore.SetCurrentCollection(msg.NewName)
 			m.requestStore = requestStore
+			m.historyStore = historyStore
 			m.collectionPane.SetCollection(msg.NewName)
 		}
 		m.status = ""
