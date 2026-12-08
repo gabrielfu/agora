@@ -33,11 +33,3 @@ func ColorizeJsonIfValid(s string) string {
 	}
 	return s
 }
-
-func MinifyJson(s string) string {
-	return string(pretty.Ugly([]byte(s)))
-}
-
-func MinifyJsonBytes(b []byte) []byte {
-  return pretty.Ugly(b)
-}

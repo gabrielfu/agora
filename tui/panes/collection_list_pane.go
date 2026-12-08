@@ -130,10 +130,12 @@ func (m *CollectionListPaneModel) SetCollections(collections []string) {
 		items = append(items, simpleItem{value: collection})
 	}
 	m.list.SetItems(items)
+	if len(items) == 0 {
+		return
+	}
 	if m.list.Index() >= len(items) {
 		m.list.Select(len(items) - 1)
 	}
-	m.Update(nil)
 }
 
 func (m *CollectionListPaneModel) handleSelectCollection(collection string) tea.Cmd {
@@ -169,7 +171,7 @@ func (m *CollectionListPaneModel) handleDeleteCollection() tea.Cmd {
 	return messages.DeleteCollectionCmd(item.value)
 }
 
-func (m CollectionListPaneModel) Update(msg tea.Msg) (CollectionListPaneModel, tea.Cmd) {
+func (m *CollectionListPaneModel) Update(msg tea.Msg) tea.Cmd {
 	var (
 		cmd  tea.Cmd
 		cmds []tea.Cmd
@@ -178,7 +180,10 @@ func (m CollectionListPaneModel) Update(msg tea.Msg) (CollectionListPaneModel, t
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "enter":
-			item := m.list.SelectedItem().(simpleItem)
+			item, ok := m.list.SelectedItem().(simpleItem)
+			if !ok {
+				return nil
+			}
 			cmds = append(cmds, m.handleSelectCollection(item.value))
 		case "n":
 			m.handleNewCollection()
@@ -191,7 +196,7 @@ func (m CollectionListPaneModel) Update(msg tea.Msg) (CollectionListPaneModel, t
 
 	m.list, cmd = m.list.Update(msg)
 	cmds = append(cmds, cmd)
-	return m, tea.Batch(cmds...)
+	return tea.Batch(cmds...)
 }
 
 func (m CollectionListPaneModel) View() string {

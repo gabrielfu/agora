@@ -107,10 +107,30 @@ func (m *CollectionPaneModel) SetRequests(requests []internal.Request) {
 		rows = append(rows, table.Row{method, display})
 	}
 	m.table.SetRows(rows)
-	if m.table.Cursor() >= len(rows) {
+	switch {
+	case len(rows) == 0:
+		m.table.SetCursor(0)
+	case m.table.Cursor() < 0:
+		m.table.SetCursor(0)
+	case m.table.Cursor() >= len(rows):
 		m.table.SetCursor(len(rows) - 1)
 	}
-	m.Update(nil)
+	m.syncCursor(true)
+}
+
+func (m *CollectionPaneModel) syncCursor(force bool) {
+	cursor := m.table.Cursor()
+	if cursor < 0 || cursor >= len(m.requests) {
+		if !m.rctx.Empty() {
+			m.rctx.Clear()
+		}
+		m.cursor = cursor
+		return
+	}
+	if force || cursor != m.cursor {
+		m.rctx.SetRequest(&m.requests[cursor])
+	}
+	m.cursor = cursor
 }
 
 func (m CollectionPaneModel) generateStyle() lipgloss.Style {
@@ -138,18 +158,19 @@ func (m *CollectionPaneModel) Focus() {
 	m.table.SetStyles(tableStyles())
 }
 
-func (m CollectionPaneModel) Update(msg tea.Msg) (CollectionPaneModel, tea.Cmd) {
-	var cmd tea.Cmd
-
+func (m *CollectionPaneModel) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "x":
-			return m, messages.ExecuteRequestCmd
+			if m.rctx.Empty() {
+				return nil
+			}
+			return messages.ExecuteRequestCmd
 		case "enter":
-			return m, messages.SetFocusCmd(views.UrlPaneView)
+			return messages.SetFocusCmd(views.UrlPaneView)
 		case "n":
-			return m, messages.CreateRequestCmd(*internal.NewRequest("GET", ""))
+			return messages.CreateRequestCmd(*internal.NewRequest("GET", ""))
 		case "r":
 			if !m.rctx.Empty() {
 				m.editNameDialog.SetValue(m.rctx.Request().Name)
@@ -158,27 +179,19 @@ func (m CollectionPaneModel) Update(msg tea.Msg) (CollectionPaneModel, tea.Cmd) 
 			}
 		case "d":
 			if !m.rctx.Empty() {
-				return m, messages.DeleteRequestCmd(m.rctx.Request().ID)
+				return messages.DeleteRequestCmd(m.rctx.Request().ID)
 			}
 		case "c":
 			if !m.rctx.Empty() {
-				return m, messages.CopyRequestCmd(*m.rctx.Request())
+				return messages.CopyRequestCmd(*m.rctx.Request())
 			}
 		}
 	}
 
-	// process key messages to the table model
+	var cmd tea.Cmd
 	m.table, cmd = m.table.Update(msg)
-	// retrieve the request object and set the context
-	cursor := m.table.Cursor()
-	if m.cursor != cursor {
-		m.rctx.Clear()
-		m.cursor = cursor
-	}
-	if cursor >= 0 && cursor < len(m.requests) {
-		m.rctx.SetRequest(&m.requests[cursor])
-	}
-	return m, cmd
+	m.syncCursor(false)
+	return cmd
 }
 
 func (m CollectionPaneModel) View() string {

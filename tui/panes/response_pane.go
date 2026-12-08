@@ -195,7 +195,7 @@ func (m *ResponsePaneModel) Refresh() {
 	}
 }
 
-func (m ResponsePaneModel) Update(msg tea.Msg) (ResponsePaneModel, tea.Cmd) {
+func (m *ResponsePaneModel) Update(msg tea.Msg) tea.Cmd {
 	var (
 		cmd  tea.Cmd
 		cmds []tea.Cmd
@@ -204,7 +204,7 @@ func (m ResponsePaneModel) Update(msg tea.Msg) (ResponsePaneModel, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
-			return m, messages.SetFocusCmd(views.CollectionPaneView)
+			return messages.SetFocusCmd(views.CollectionPaneView)
 		case "[", "shift+tab":
 			m.switchTab(-1)
 		case "]", "tab":
@@ -215,7 +215,12 @@ func (m ResponsePaneModel) Update(msg tea.Msg) (ResponsePaneModel, tea.Cmd) {
 	cmds = append(cmds, cmd)
 	m.table, cmd = m.table.Update(msg)
 	cmds = append(cmds, cmd)
-	return m, tea.Batch(cmds...)
+	return tea.Batch(cmds...)
+}
+
+// Invalidate forces the next Refresh to rebuild the wrapped body.
+func (m *ResponsePaneModel) Invalidate() {
+	m.fingerprint = ""
 }
 
 func (m *ResponsePaneModel) Blur() {

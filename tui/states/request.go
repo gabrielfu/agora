@@ -2,8 +2,6 @@
 package states
 
 import (
-	"io"
-	"strings"
 	"time"
 
 	"github.com/gabrielfu/agora/internal"
@@ -13,7 +11,7 @@ type RequestContext struct {
 	req         *internal.Request
 	resp        *internal.Response
 	err         error
-	fingerprint string // not a real fingerprint, just a string to identify the state
+	fingerprint string // changes only when the response result changes
 	duration    time.Duration
 }
 
@@ -37,8 +35,22 @@ func (c *RequestContext) Request() *internal.Request {
 	return c.req
 }
 
+// SetRequest selects req. The same id keeps the current response and
+// fingerprint so a list reload does not reset the response viewport.
+// A different id clears the response.
 func (c *RequestContext) SetRequest(req *internal.Request) {
+	if req == nil {
+		c.Clear()
+		return
+	}
+	if c.req != nil && c.req.ID == req.ID {
+		c.req = req
+		return
+	}
 	c.req = req
+	c.resp = nil
+	c.err = nil
+	c.duration = 0
 	c.newFingerprint()
 }
 
@@ -46,25 +58,18 @@ func (c *RequestContext) Response() *internal.Response {
 	return c.resp
 }
 
-func (c *RequestContext) SetResponse(resp *internal.Response) {
-	c.resp = resp
-	c.newFingerprint()
-}
-
 func (c *RequestContext) Error() error {
 	return c.err
-}
-
-func (c *RequestContext) SetError(err error) {
-	c.err = err
-	c.newFingerprint()
 }
 
 func (c *RequestContext) Duration() time.Duration {
 	return c.duration
 }
 
-func (c *RequestContext) SetDuration(d time.Duration) {
+// SetResult records one execute attempt and bumps the response fingerprint once.
+func (c *RequestContext) SetResult(resp *internal.Response, err error, d time.Duration) {
+	c.resp = resp
+	c.err = err
 	c.duration = d
 	c.newFingerprint()
 }
@@ -75,37 +80,4 @@ func (c *RequestContext) Clear() {
 	c.err = nil
 	c.fingerprint = ""
 	c.duration = 0
-}
-
-func (c *RequestContext) Exec() {
-	start := time.Now()
-	response, err := c.req.Exec()
-	duration := time.Since(start)
-	c.duration = duration
-	defer c.newFingerprint()
-
-	c.err = err
-	if err != nil {
-		return
-	}
-
-	content, err := io.ReadAll(response.Body)
-	if err != nil {
-		c.err = err
-		return
-	}
-
-	var headers internal.KVPairs = make([]internal.KVPair, 0)
-	for k, v := range response.Header {
-		headers = append(headers, internal.KVPair{
-			Key:   k,
-			Value: strings.Join(v, ", "),
-		})
-	}
-
-	c.resp = internal.NewResponse(
-		response.StatusCode,
-		content,
-		headers,
-	)
 }

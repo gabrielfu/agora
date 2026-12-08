@@ -50,7 +50,7 @@ func updateHeaderCmdFunc(cursor int, key string) dialogs.TextInputCmdFunc {
 
 var updateBodyCmdFunc dialogs.TextAreaCmdFunc = func(body string) tea.Cmd {
 	return messages.UpdateRequestCmd(func(r *internal.Request) {
-		r.Body = []byte(body)
+		r.Body = body
 	})
 }
 
@@ -195,6 +195,8 @@ func (m *RequestPaneModel) handleUpdateParam() {
 
 func (m *RequestPaneModel) handleNewParam() {
 	m.doubleTextInputDialog.SetCmdFunc(newParamCmdFunc)
+	m.doubleTextInputDialog.SetUpperValue("")
+	m.doubleTextInputDialog.SetLowerValue("")
 	m.doubleTextInputDialog.FocusUpper()
 	m.dctx.SetDialog(&m.doubleTextInputDialog)
 }
@@ -223,6 +225,8 @@ func (m *RequestPaneModel) handleUpdateHeader() {
 
 func (m *RequestPaneModel) handleNewHeader() {
 	m.doubleTextInputDialog.SetCmdFunc(newHeaderCmdFunc)
+	m.doubleTextInputDialog.SetUpperValue("")
+	m.doubleTextInputDialog.SetLowerValue("")
 	m.doubleTextInputDialog.FocusUpper()
 	m.dctx.SetDialog(&m.doubleTextInputDialog)
 }
@@ -251,7 +255,7 @@ func (m *RequestPaneModel) handleUpdateBody() {
 
 func (m *RequestPaneModel) handleDeleteBody() tea.Cmd {
 	return messages.UpdateRequestCmd(func(r *internal.Request) {
-		r.Body = []byte{}
+		r.Body = ""
 	})
 }
 
@@ -283,27 +287,30 @@ func (m *RequestPaneModel) Refresh() {
 	}
 }
 
-func (m RequestPaneModel) Update(msg tea.Msg) (RequestPaneModel, tea.Cmd) {
+func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 	var (
-		cmd  tea.Cmd
-		cmds []tea.Cmd
+		cmd     tea.Cmd
+		cmds    []tea.Cmd
+		refresh bool
 	)
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		if m.dctx.Empty() {
 			switch msg.String() {
 			case "esc":
-				return m, messages.SetFocusCmd(views.CollectionPaneView)
+				return messages.SetFocusCmd(views.CollectionPaneView)
 			case "[", "shift+tab":
 				m.switchTab(-1)
+				refresh = true
 			case "]", "tab":
 				m.switchTab(1)
+				refresh = true
 			}
 
 			if !m.rctx.Empty() {
 				switch msg.String() {
 				case "x":
-					return m, messages.ExecuteRequestCmd
+					return messages.ExecuteRequestCmd
 				case "enter":
 					switch m.tab {
 					case requestParamsTab:
@@ -335,11 +342,15 @@ func (m RequestPaneModel) Update(msg tea.Msg) (RequestPaneModel, tea.Cmd) {
 			}
 		}
 	}
+	if refresh {
+		m.Refresh()
+		return tea.Batch(cmds...)
+	}
 	m.viewport, cmd = m.viewport.Update(msg)
 	cmds = append(cmds, cmd)
 	m.table, cmd = m.table.Update(msg)
 	cmds = append(cmds, cmd)
-	return m, tea.Batch(cmds...)
+	return tea.Batch(cmds...)
 }
 
 func (m *RequestPaneModel) Blur() {
