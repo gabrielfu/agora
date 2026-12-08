@@ -1,9 +1,10 @@
 package internal
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -14,7 +15,7 @@ type RequestFileStore struct {
 }
 
 func NewRequestFileStore(root string) (*RequestFileStore, error) {
-	if err := os.MkdirAll(root, 0755); err != nil && !os.IsExist(err) {
+	if err := os.MkdirAll(root, 0755); err != nil {
 		return nil, err
 	}
 	return &RequestFileStore{root: root}, nil
@@ -24,6 +25,26 @@ func (r *RequestFileStore) calcRequestFilename(id string) string {
 	return filepath.Join(r.root, id)
 }
 
+func validateRequestID(id string) error {
+	if id == "" || len(id) > 128 {
+		return fmt.Errorf("invalid request id %q", id)
+	}
+	for _, ch := range id {
+		switch {
+		case ch >= 'a' && ch <= 'z':
+		case ch >= 'A' && ch <= 'Z':
+		case ch >= '0' && ch <= '9':
+		case ch == '-' || ch == '_':
+		default:
+			return fmt.Errorf("invalid request id %q", id)
+		}
+	}
+	if id == "." || id == ".." {
+		return fmt.Errorf("invalid request id %q", id)
+	}
+	return nil
+}
+
 func readRequestFile(filename string) (Request, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
@@ -31,34 +52,110 @@ func readRequestFile(filename string) (Request, error) {
 	}
 
 	var req Request
-	err = yaml.Unmarshal(data, &req)
-	if err != nil {
+	if err := yaml.Unmarshal(data, &req); err != nil {
 		return Request{}, err
 	}
 	return req, nil
 }
 
-// Catalog file is a list of request IDs
-// and maintains the order of requests
-
 func (r *RequestFileStore) calcCatalogFilename() string {
 	return filepath.Join(r.root, ".catalog")
 }
 
-func (r *RequestFileStore) createCatalogIfNotExists() error {
-	if _, err := os.Stat(r.calcCatalogFilename()); os.IsNotExist(err) {
-		requests, err := r.listRequestsUnordered()
-		if err != nil {
-			return err
-		}
-		catalog := make([]string, len(requests))
-		for i, req := range requests {
-			catalog[i] = req.ID
-		}
-		return r.WriteCatalog(catalog)
+func (r *RequestFileStore) readCatalogFile() (catalog []string, exists bool, err error) {
+	data, err := os.ReadFile(r.calcCatalogFilename())
+	if os.IsNotExist(err) {
+		return nil, false, nil
 	}
-	return nil
+	if err != nil {
+		return nil, false, err
+	}
+	if err := yaml.Unmarshal(data, &catalog); err != nil {
+		return nil, true, err
+	}
+	if catalog == nil {
+		catalog = []string{}
+	}
+	return catalog, true, nil
 }
+
+func (r *RequestFileStore) readAllRequests() (map[string]Request, []string, error) {
+	rawEntries, err := os.ReadDir(r.root)
+	if err != nil {
+		return nil, nil, err
+	}
+	byID := make(map[string]Request)
+	var order []string
+	for _, entry := range rawEntries {
+		if entry.IsDir() || entry.Name() == ".catalog" || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		req, err := readRequestFile(filepath.Join(r.root, entry.Name()))
+		if err != nil {
+			return nil, nil, err
+		}
+		if req.ID == "" {
+			req.ID = entry.Name()
+		}
+		if _, seen := byID[req.ID]; seen {
+			continue
+		}
+		byID[req.ID] = req
+		order = append(order, req.ID)
+	}
+	return byID, order, nil
+}
+
+func orderRequests(byID map[string]Request, fileOrder, catalog []string) []Request {
+	seen := make(map[string]bool, len(byID))
+	ordered := make([]Request, 0, len(byID))
+	for _, id := range catalog {
+		req, ok := byID[id]
+		if !ok || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ordered = append(ordered, req)
+	}
+	for _, id := range fileOrder {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		ordered = append(ordered, byID[id])
+	}
+	return ordered
+}
+
+func (r *RequestFileStore) WriteCatalog(catalog []string) error {
+	data, err := yaml.Marshal(catalog)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(r.calcCatalogFilename(), data, 0644)
+}
+
+func (r *RequestFileStore) ReadCatalog() ([]string, error) {
+	catalog, exists, err := r.readCatalogFile()
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return catalog, nil
+	}
+	_, order, err := r.readAllRequests()
+	if err != nil {
+		return nil, err
+	}
+	if order == nil {
+		order = []string{}
+	}
+	if err := r.WriteCatalog(order); err != nil {
+		return nil, err
+	}
+	return order, nil
+}
+
 func (r *RequestFileStore) addToCatalog(id string) error {
 	catalog, err := r.ReadCatalog()
 	if err != nil {
@@ -87,117 +184,51 @@ func (r *RequestFileStore) removeFromCatalog(id string) error {
 	return nil
 }
 
-func (r *RequestFileStore) WriteCatalog(catalog []string) error {
-	data, err := yaml.Marshal(catalog)
-	if err != nil {
+func (r *RequestFileStore) CreateRequest(req Request) error {
+	if err := validateRequestID(req.ID); err != nil {
 		return err
 	}
-	filename := r.calcCatalogFilename()
-	return os.WriteFile(filename, data, 0644)
-}
-
-func (r *RequestFileStore) ReadCatalog() ([]string, error) {
-	err := r.createCatalogIfNotExists()
-	if err != nil {
-		return nil, err
-	}
-	filename := r.calcCatalogFilename()
-	data, err := os.ReadFile(filename)
-	if err != nil {
-		return nil, err
-	}
-	var catalog []string
-	err = yaml.Unmarshal(data, &catalog)
-	if err != nil {
-		return nil, err
-	}
-	return catalog, nil
-}
-
-func (r *RequestFileStore) CreateRequest(req Request) error {
 	data, err := yaml.Marshal(req)
 	if err != nil {
 		return err
 	}
 	filename := r.calcRequestFilename(req.ID)
-	err = os.WriteFile(filename, data, 0644)
-	if err != nil {
+	if err := os.WriteFile(filename, data, 0644); err != nil {
 		return err
 	}
-	return r.addToCatalog(req.ID)
+	if err := r.addToCatalog(req.ID); err != nil {
+		_ = os.Remove(filename)
+		return err
+	}
+	return nil
 }
 
 func (r *RequestFileStore) GetRequest(id string) (Request, error) {
-	filename := r.calcRequestFilename(id)
-	return readRequestFile(filename)
-}
-
-func (r *RequestFileStore) listRequestsUnordered() ([]Request, error) {
-	rawEntries, err := os.ReadDir(r.root)
-	if err != nil {
-		return nil, err
+	if err := validateRequestID(id); err != nil {
+		return Request{}, err
 	}
-	var entries []os.DirEntry
-	for _, e := range rawEntries {
-		if e.IsDir() {
-			continue
-		}
-		if e.Name() == ".catalog" {
-			continue
-		}
-		entries = append(entries, e)
-	}
-
-	var wg sync.WaitGroup
-	reqs := make([]Request, len(entries))
-	errs := make([]error, len(entries))
-	for i, e := range entries {
-		wg.Add(1)
-		go func(i int, e os.DirEntry) {
-			defer wg.Done()
-			filename := filepath.Join(r.root, e.Name())
-			req, err := readRequestFile(filename)
-			if err != nil {
-				errs[i] = err
-				return
-			}
-			reqs[i] = req
-		}(i, e)
-	}
-	wg.Wait()
-
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
-	}
-	return reqs, nil
+	return readRequestFile(r.calcRequestFilename(id))
 }
 
 func (r *RequestFileStore) ListRequests() ([]Request, error) {
-	requests, err := r.listRequestsUnordered()
+	byID, fileOrder, err := r.readAllRequests()
 	if err != nil {
 		return nil, err
 	}
-	catalog, err := r.ReadCatalog()
+	catalog, exists, err := r.readCatalogFile()
 	if err != nil {
 		return nil, err
 	}
-	// sort requests by catalog order
-	sortMap := make(map[string]int, len(catalog))
-	for i, id := range catalog {
-		sortMap[id] = i
-	}
-	sortedRequests := make([]Request, len(requests))
-	for _, id := range catalog {
-		for _, req := range requests {
-			if req.ID == id {
-				sortedRequests[sortMap[id]] = req
-				break
-			}
+	if !exists {
+		catalog = fileOrder
+		if catalog == nil {
+			catalog = []string{}
+		}
+		if err := r.WriteCatalog(catalog); err != nil {
+			return nil, err
 		}
 	}
-	return sortedRequests, nil
+	return orderRequests(byID, fileOrder, catalog), nil
 }
 
 func (r *RequestFileStore) UpdateRequest(req Request) error {
@@ -205,9 +236,11 @@ func (r *RequestFileStore) UpdateRequest(req Request) error {
 }
 
 func (r *RequestFileStore) DeleteRequest(id string) error {
+	if err := validateRequestID(id); err != nil {
+		return err
+	}
 	filename := r.calcRequestFilename(id)
-	err := os.Remove(filename)
-	if err != nil {
+	if err := os.Remove(filename); err != nil {
 		return err
 	}
 	return r.removeFromCatalog(id)

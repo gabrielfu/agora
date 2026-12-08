@@ -86,18 +86,18 @@ func (m UrlPaneModel) generateStyle() lipgloss.Style {
 		Height(m.height)
 }
 
-func (m UrlPaneModel) Update(msg tea.Msg) (UrlPaneModel, tea.Cmd) {
+func (m *UrlPaneModel) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
-			return m, messages.SetFocusCmd(views.CollectionPaneView)
+			return messages.SetFocusCmd(views.CollectionPaneView)
 		}
 
 		if !m.rctx.Empty() {
 			switch msg.String() {
 			case "x":
-				return m, messages.ExecuteRequestCmd
+				return messages.ExecuteRequestCmd
 			case "m":
 				m.dctx.SetDialog(&m.selectMethodDialog)
 			case "enter":
@@ -111,7 +111,7 @@ func (m UrlPaneModel) Update(msg tea.Msg) (UrlPaneModel, tea.Cmd) {
 			}
 		}
 	}
-	return m, nil
+	return nil
 }
 
 func (m UrlPaneModel) View() string {

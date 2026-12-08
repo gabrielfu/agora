@@ -73,17 +73,10 @@ func (m *DoubleTextInputDialog) FocusLower() {
 	m.focusUpper = false
 }
 
-func (m DoubleTextInputDialog) generateStyle(upper bool) lipgloss.Style {
-	var title, footer []string
-	var color string
-	if upper {
-		title = m.upperTitle
-		footer = m.upperFooter
+func (m DoubleTextInputDialog) generateStyle(focused bool, title, footer []string) lipgloss.Style {
+	color := styles.DefaultBorderColor
+	if focused {
 		color = styles.FocusBorderColor
-	} else {
-		title = m.lowerTitle
-		footer = m.lowerFooter
-		color = styles.DefaultBorderColor
 	}
 	border := styles.GenerateBorder(
 		lipgloss.RoundedBorder(),
@@ -118,6 +111,7 @@ func (m *DoubleTextInputDialog) updateUpper(msg tea.Msg) (any, tea.Cmd) {
 		switch msg.Type {
 		case tea.KeyEnter:
 			m.FocusLower()
+			return m, textinput.Blink
 		case tea.KeyCtrlC, tea.KeyEsc:
 			return m, m.exit()
 		}
@@ -152,7 +146,7 @@ func (m *DoubleTextInputDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 }
 
 func (m *DoubleTextInputDialog) View() string {
-	return m.generateStyle(true).Render(m.upperTextInput.View()) +
+	return m.generateStyle(m.focusUpper, m.upperTitle, m.upperFooter).Render(m.upperTextInput.View()) +
 		"\n" +
-		m.generateStyle(false).Render(m.lowerTextInput.View())
+		m.generateStyle(!m.focusUpper, m.lowerTitle, m.lowerFooter).Render(m.lowerTextInput.View())
 }
