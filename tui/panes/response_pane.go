@@ -80,7 +80,7 @@ func (m *ResponsePaneModel) SetBorderColor(color string) {
 }
 
 func (m ResponsePaneModel) renderTabBar() string {
-	tabs := []string{"Headers", "Body"}
+	tabs := responseTabLabels()
 	tabs[m.tab] = focusedStyle.Render(tabs[m.tab])
 	separator := strings.Repeat(lipgloss.RoundedBorder().Bottom, m.width)
 	separator = lipgloss.NewStyle().Foreground(lipgloss.Color(m.borderColor)).Render(separator)
@@ -229,6 +229,55 @@ func (m *ResponsePaneModel) Blur() {
 
 func (m *ResponsePaneModel) Focus() {
 	m.table.SetStyles(tableStyles())
+}
+
+func responseTabLabels() []string {
+	return []string{"Headers", "Body"}
+}
+
+// Click handles a left click. x and y are inside the pane border.
+// y 0 is the tab line. The status line sits above the header rows.
+func (m *ResponsePaneModel) Click(x, y int) {
+	if y == 0 {
+		tab := tabIndex(responseTabLabels(), x)
+		if tab < 0 || responsePaneTab(tab) == m.tab {
+			return
+		}
+		m.tab = responsePaneTab(tab)
+		return
+	}
+	if y < 3 || m.tab != responseHeadersTab {
+		return
+	}
+	n := 0
+	if !m.rctx.Empty() && m.rctx.Response() != nil {
+		n = len(m.rctx.Response().Headers)
+	}
+	index := visibleTableRow(m.table, y-3)
+	if index < 0 || index >= n {
+		return
+	}
+	m.table.SetCursor(index)
+}
+
+// Scroll moves the body or the header table by delta lines.
+func (m *ResponsePaneModel) Scroll(delta int) {
+	if delta == 0 {
+		return
+	}
+	if m.tab == responseBodyTab {
+		if delta < 0 {
+			m.viewport.LineUp(-delta)
+		} else {
+			m.viewport.LineDown(delta)
+		}
+		return
+	}
+	if delta < 0 {
+		m.table.MoveUp(-delta)
+	} else {
+		m.table.MoveDown(delta)
+	}
 }
 
 func (m ResponsePaneModel) View() string {

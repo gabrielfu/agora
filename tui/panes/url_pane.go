@@ -102,12 +102,12 @@ func (m *UrlPaneModel) Update(msg tea.Msg) tea.Cmd {
 				m.dctx.SetDialog(&m.selectMethodDialog)
 			case "enter":
 				m.editUrlDialog.SetValue(m.rctx.Request().URL)
-				m.editUrlDialog.Focus()
 				m.dctx.SetDialog(&m.editUrlDialog)
+				return m.editUrlDialog.Focus()
 			case "r":
 				m.editNameDialog.SetValue(m.rctx.Request().Name)
-				m.editNameDialog.Focus()
 				m.dctx.SetDialog(&m.editNameDialog)
+				return m.editNameDialog.Focus()
 			}
 		}
 	}

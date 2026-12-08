@@ -8,56 +8,129 @@ import (
 	"github.com/gabrielfu/agora/tui/views"
 )
 
-type NagivationModel struct {
+type keyHint struct {
+	label string
+	key   string
+}
+
+type NavigationModel struct {
 	content string
 	focus   views.View
 }
 
-func (m *NagivationModel) SetContent(content string) {
+func (m *NavigationModel) SetContent(content string) {
 	m.content = content
 }
 
-func (m *NagivationModel) SetFocus(focus views.View) {
+func (m *NavigationModel) SetFocus(focus views.View) {
 	m.focus = focus
-	m.updateNagivationContent()
+	m.content = renderKeyHints(hintsFor(focus))
 }
 
-func (m *NagivationModel) renderKeymap(keymap *Keymap) string {
-	var strs []string
-	for el := keymap.Front(); el != nil; el = el.Next() {
-		strs = append(strs, el.Value+": "+el.Key)
+func renderKeyHints(hints []keyHint) string {
+	parts := make([]string, len(hints))
+	for i, hint := range hints {
+		parts[i] = hint.label + ": " + hint.key
 	}
-	return strings.Join(strs, " | ")
+	return strings.Join(parts, " | ")
 }
 
-func (m *NagivationModel) updateNagivationContent() {
-	var keymap *Keymap = EmptyKeymap
-	switch m.focus {
+func hintsFor(focus views.View) []keyHint {
+	switch focus {
 	case views.CollectionPaneView:
-		keymap = CollectionPaneKeymap
+		return collectionPaneHints()
 	case views.CollectionListPaneView:
-		keymap = CollectionListPaneKeymap
+		return collectionListPaneHints()
 	case views.UrlPaneView:
-		keymap = UrlPaneKeymap
+		return urlPaneHints()
 	case views.RequestPaneView:
-		keymap = RequestPaneKeymap
+		return requestPaneHints()
 	case views.ResponsePaneView:
-		keymap = ResponsePaneKeymap
+		return responsePaneHints()
 	case views.SelectMethodDialogView:
-		keymap = SelectMethodDialogKeymap
+		return selectMethodDialogHints()
 	case views.TextInputDialogView:
-		keymap = TextInputDialogKeymap
+		return textInputDialogHints()
 	case views.TextAreaDialogView:
-		keymap = TextAreaDialogKeymap
+		return textAreaDialogHints()
+	default:
+		return nil
 	}
-	m.content = m.renderKeymap(keymap)
 }
 
-func (m NagivationModel) Update(msg tea.Msg) (NagivationModel, tea.Cmd) {
+func collectionPaneHints() []keyHint {
+	return []keyHint{
+		{label: "Select", key: "<enter>"},
+		{label: "Execute", key: "x"},
+		{label: "New", key: "n"},
+		{label: "Rename", key: "r"},
+		{label: "Delete", key: "d"},
+		{label: "Copy", key: "c"},
+	}
+}
+
+func collectionListPaneHints() []keyHint {
+	return []keyHint{
+		{label: "Select", key: "<enter>"},
+		{label: "New", key: "n"},
+		{label: "Rename", key: "r"},
+		{label: "Delete", key: "d"},
+	}
+}
+
+func urlPaneHints() []keyHint {
+	return []keyHint{
+		{label: "Execute", key: "x"},
+		{label: "Select method", key: "m"},
+		{label: "Edit", key: "<enter>"},
+		{label: "Rename", key: "r"},
+		{label: "Back", key: "<esc>"},
+	}
+}
+
+func requestPaneHints() []keyHint {
+	return []keyHint{
+		{label: "Execute", key: "x"},
+		{label: "Edit", key: "<enter>"},
+		{label: "New", key: "n"},
+		{label: "Delete", key: "d"},
+		{label: "Back", key: "<esc>"},
+	}
+}
+
+func responsePaneHints() []keyHint {
+	return []keyHint{
+		{label: "Back", key: "<esc>"},
+	}
+}
+
+func selectMethodDialogHints() []keyHint {
+	return []keyHint{
+		{label: "Select", key: "<enter>"},
+		{label: "Cancel", key: "<esc>"},
+	}
+}
+
+func textInputDialogHints() []keyHint {
+	return []keyHint{
+		{label: "Submit", key: "<enter>"},
+		{label: "Cancel", key: "<esc>"},
+	}
+}
+
+func textAreaDialogHints() []keyHint {
+	return []keyHint{
+		{label: "Submit", key: "<ctrl+w>"},
+		{label: "Cancel", key: "<esc>"},
+		{label: "New line", key: "<enter>"},
+	}
+}
+
+func (m NavigationModel) Update(msg tea.Msg) (NavigationModel, tea.Cmd) {
 	return m, nil
 }
 
-func (m NagivationModel) View() string {
+func (m NavigationModel) View() string {
 	return lipgloss.NewStyle().
 		Foreground(lipgloss.Color("#61AFEF")).
 		Render(m.content)

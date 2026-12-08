@@ -202,7 +202,10 @@ func (r Request) String() string {
 }
 
 func (r *Request) RemoveParamI(index int) {
-	r.Params = r.Params[:index+copy(r.Params[index:], r.Params[index+1:])]
+	if index < 0 || index >= len(r.Params) {
+		return
+	}
+	r.Params = append(r.Params[:index], r.Params[index+1:]...)
 }
 
 func (r *Request) RemoveParam(key, value string) {
@@ -210,6 +213,9 @@ func (r *Request) RemoveParam(key, value string) {
 }
 
 func (r *Request) UpdateParam(index int, key, value string) {
+	if index < 0 || index >= len(r.Params) {
+		return
+	}
 	r.Params[index].Key = key
 	r.Params[index].Value = value
 }
@@ -237,8 +243,9 @@ func compactJSON(s string) (string, error) {
 
 // Execute sends the request and reads the response body.
 // A non-2xx status is returned as a response, not an error.
-// An empty body sends no body. A non-empty body must be JSON and is sent
-// compacted. Auth, when set, is the Authorization header.
+// Query pairs in the URL and in Params are both sent. The stored URL and
+// Params are left unchanged. An empty body sends no body. A non-empty body
+// must be JSON and is sent compacted. Auth, when set, is the Authorization header.
 func (r *Request) Execute(ctx context.Context) (*Response, error) {
 	return r.execute(ctx, defaultHTTPClient)
 }

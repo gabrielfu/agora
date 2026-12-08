@@ -145,22 +145,22 @@ func (m *CollectionListPaneModel) handleSelectCollection(collection string) tea.
 	)
 }
 
-func (m *CollectionListPaneModel) handleNewCollection() {
+func (m *CollectionListPaneModel) handleNewCollection() tea.Cmd {
 	m.editNameDialog.SetValue("")
 	m.editNameDialog.SetCmdFunc(newCollectionCmdFunc)
-	m.editNameDialog.Focus()
 	m.dctx.SetDialog(&m.editNameDialog)
+	return m.editNameDialog.Focus()
 }
 
-func (m *CollectionListPaneModel) handleUpdateCollection() {
+func (m *CollectionListPaneModel) handleUpdateCollection() tea.Cmd {
 	item, ok := m.list.SelectedItem().(simpleItem)
 	if !ok {
-		return
+		return nil
 	}
 	m.editNameDialog.SetCmdFunc(updateCollectionCmdFunc(item.value))
 	m.editNameDialog.SetValue(item.value)
-	m.editNameDialog.Focus()
 	m.dctx.SetDialog(&m.editNameDialog)
+	return m.editNameDialog.Focus()
 }
 
 func (m *CollectionListPaneModel) handleDeleteCollection() tea.Cmd {
@@ -186,9 +186,9 @@ func (m *CollectionListPaneModel) Update(msg tea.Msg) tea.Cmd {
 			}
 			cmds = append(cmds, m.handleSelectCollection(item.value))
 		case "n":
-			m.handleNewCollection()
+			cmds = append(cmds, m.handleNewCollection())
 		case "r":
-			m.handleUpdateCollection()
+			cmds = append(cmds, m.handleUpdateCollection())
 		case "d":
 			cmds = append(cmds, m.handleDeleteCollection())
 		}

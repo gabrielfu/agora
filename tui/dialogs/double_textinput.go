@@ -61,16 +61,16 @@ func (m *DoubleTextInputDialog) SetLowerValue(value string) {
 	m.lowerTextInput.SetValue(value)
 }
 
-func (m *DoubleTextInputDialog) FocusUpper() {
+func (m *DoubleTextInputDialog) FocusUpper() tea.Cmd {
 	m.lowerTextInput.Blur()
-	m.upperTextInput.Focus()
 	m.focusUpper = true
+	return m.upperTextInput.Focus()
 }
 
-func (m *DoubleTextInputDialog) FocusLower() {
+func (m *DoubleTextInputDialog) FocusLower() tea.Cmd {
 	m.upperTextInput.Blur()
-	m.lowerTextInput.Focus()
 	m.focusUpper = false
+	return m.lowerTextInput.Focus()
 }
 
 func (m DoubleTextInputDialog) generateStyle(focused bool, title, footer []string) lipgloss.Style {
@@ -110,14 +110,13 @@ func (m *DoubleTextInputDialog) updateUpper(msg tea.Msg) (any, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.Type {
 		case tea.KeyEnter:
-			m.FocusLower()
-			return m, textinput.Blink
+			return m, m.FocusLower()
 		case tea.KeyCtrlC, tea.KeyEsc:
 			return m, m.exit()
 		}
 	}
 	m.upperTextInput, cmd = m.upperTextInput.Update(msg)
-	return m, tea.Batch(textinput.Blink, cmd)
+	return m, cmd
 }
 
 func (m *DoubleTextInputDialog) updateLower(msg tea.Msg) (any, tea.Cmd) {
@@ -134,7 +133,7 @@ func (m *DoubleTextInputDialog) updateLower(msg tea.Msg) (any, tea.Cmd) {
 		}
 	}
 	m.lowerTextInput, cmd = m.lowerTextInput.Update(msg)
-	return m, tea.Batch(textinput.Blink, cmd)
+	return m, cmd
 }
 
 func (m *DoubleTextInputDialog) Update(msg tea.Msg) (any, tea.Cmd) {

@@ -27,7 +27,7 @@ type RootModel struct {
 	urlPane            panes.UrlPaneModel
 	requestPane        panes.RequestPaneModel
 	responsePane       panes.ResponsePaneModel
-	navigation         NagivationModel
+	navigation         NavigationModel
 
 	focus views.View
 	rctx  *states.RequestContext
@@ -74,7 +74,7 @@ func NewRootModel(
 		urlPane:            panes.NewUrlPaneModel(rctx, dctx),
 		requestPane:        panes.NewRequestPaneModel(rctx, dctx),
 		responsePane:       panes.NewResponsePaneModel(rctx),
-		navigation:         NagivationModel{},
+		navigation:         NavigationModel{},
 		focus:              views.CollectionPaneView,
 		rctx:               rctx,
 		dctx:               dctx,
@@ -421,28 +421,38 @@ func (m *RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.finish(m.updateFocusedPane(msg))
+	case tea.MouseMsg:
+		if !m.enoughSpace || m.width <= 0 || !m.dctx.Empty() {
+			return m, nil
+		}
+		// Cell motion reports drag. Those messages must not refresh panes.
+		if msg.Action != tea.MouseActionPress {
+			return m, nil
+		}
+		switch msg.Button {
+		case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
+			return m.finish(m.scrollAt(msg))
+		case tea.MouseButtonLeft:
+			return m.finish(m.clickAt(msg))
+		default:
+			return m, nil
+		}
 	case tea.WindowSizeMsg:
 		m.width = msg.Width - 2
 		m.height = msg.Height - 3
 		m.enoughSpace = m.width >= 78 && m.height >= 12
 
-		collectionPaneWidth := int(float32(m.width) * m.collectionPaneWidth)
-		m.collectionPane.SetWidth(collectionPaneWidth)
-		m.collectionPane.SetHeight(m.height - 8)
-
-		m.collectionListPane.SetWidth(collectionPaneWidth)
-		m.collectionListPane.SetHeight(6)
-
-		urlPaneWidth := m.width - collectionPaneWidth - 2
-		m.urlPane.SetWidth(urlPaneWidth)
-
-		requestPaneHeight := (m.height - 5) / 2
-		m.requestPane.SetWidth(urlPaneWidth)
-		m.requestPane.SetHeight(requestPaneHeight)
-
-		responsePaneHeight := m.height - 5 - requestPaneHeight
-		m.responsePane.SetWidth(urlPaneWidth)
-		m.responsePane.SetHeight(responsePaneHeight)
+		layout := m.layout()
+		m.collectionPane.SetWidth(layout.collectionW)
+		m.collectionPane.SetHeight(layout.collectionH)
+		m.collectionListPane.SetWidth(layout.collectionW)
+		m.collectionListPane.SetHeight(layout.listH)
+		m.urlPane.SetWidth(layout.urlW)
+		m.urlPane.SetHeight(layout.urlH)
+		m.requestPane.SetWidth(layout.requestW)
+		m.requestPane.SetHeight(layout.requestH)
+		m.responsePane.SetWidth(layout.responseW)
+		m.responsePane.SetHeight(layout.responseH)
 		m.responsePane.Invalidate()
 
 		m.dctx.SetDialogWidth(m.width)
@@ -457,6 +467,126 @@ func (m *RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.forwardDialog(msg)
 	}
+}
+
+type paneLayout struct {
+	collectionW int
+	collectionH int
+	listH       int
+	urlW        int
+	urlH        int
+	requestW    int
+	requestH    int
+	responseW   int
+	responseH   int
+}
+
+func (m *RootModel) layout() paneLayout {
+	collectionW := int(float32(m.width) * m.collectionPaneWidth)
+	requestH := (m.height - 5) / 2
+	rightW := m.width - collectionW - 2
+	return paneLayout{
+		collectionW: collectionW,
+		collectionH: m.height - 8,
+		listH:       6,
+		urlW:        rightW,
+		urlH:        1,
+		requestW:    rightW,
+		requestH:    requestH,
+		responseW:   rightW,
+		responseH:   m.height - 5 - requestH,
+	}
+}
+
+type paneRect struct {
+	view   views.View
+	x      int
+	y      int
+	width  int
+	height int
+}
+
+func (r paneRect) contains(x, y int) bool {
+	return x >= r.x && x < r.x+r.width && y >= r.y && y < r.y+r.height
+}
+
+func (r paneRect) content(x, y int) (cx, cy int, ok bool) {
+	cx = x - r.x - 1
+	cy = y - r.y - 1
+	if cx < 0 || cy < 0 || cx >= r.width-2 || cy >= r.height-2 {
+		return 0, 0, false
+	}
+	return cx, cy, true
+}
+
+func (m *RootModel) paneRects() []paneRect {
+	layout := m.layout()
+	leftW := layout.collectionW + 2
+	colH := layout.collectionH + 2
+	listH := layout.listH + 2
+	rightW := layout.urlW + 2
+	urlH := layout.urlH + 2
+	reqH := layout.requestH + 2
+	respH := layout.responseH + 2
+	return []paneRect{
+		{view: views.CollectionPaneView, x: 0, y: 0, width: leftW, height: colH},
+		{view: views.CollectionListPaneView, x: 0, y: colH, width: leftW, height: listH},
+		{view: views.UrlPaneView, x: leftW, y: 0, width: rightW, height: urlH},
+		{view: views.RequestPaneView, x: leftW, y: urlH, width: rightW, height: reqH},
+		{view: views.ResponsePaneView, x: leftW, y: urlH + reqH, width: rightW, height: respH},
+	}
+}
+
+func (m *RootModel) paneAt(x, y int) (paneRect, bool) {
+	for _, rect := range m.paneRects() {
+		if rect.contains(x, y) {
+			return rect, true
+		}
+	}
+	return paneRect{}, false
+}
+
+func (m *RootModel) clickAt(msg tea.MouseMsg) tea.Cmd {
+	rect, ok := m.paneAt(msg.X, msg.Y)
+	if !ok {
+		return nil
+	}
+	prev := m.selectedID()
+	m.setFocus(rect.view)
+	if cx, cy, inside := rect.content(msg.X, msg.Y); inside {
+		switch rect.view {
+		case views.CollectionPaneView:
+			m.collectionPane.ClickRow(cy)
+		case views.RequestPaneView:
+			m.requestPane.Click(cx, cy)
+		case views.ResponsePaneView:
+			m.responsePane.Click(cx, cy)
+		}
+	}
+	m.noteSelection(prev)
+	return nil
+}
+
+func (m *RootModel) scrollAt(msg tea.MouseMsg) tea.Cmd {
+	rect, ok := m.paneAt(msg.X, msg.Y)
+	if !ok {
+		return nil
+	}
+	delta := 3
+	if msg.Button == tea.MouseButtonWheelUp {
+		delta = -3
+	}
+	prev := m.selectedID()
+	switch rect.view {
+	case views.CollectionPaneView:
+		m.collectionPane.Scroll(delta)
+	case views.RequestPaneView:
+		m.requestPane.Scroll(delta)
+	case views.ResponsePaneView:
+		m.responsePane.Scroll(delta)
+	}
+	m.noteSelection(prev)
+	return nil
 }
 
 func collectionName(msg tea.Msg) string {

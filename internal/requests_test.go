@@ -76,6 +76,9 @@ func TestExecuteJSONBody(t *testing.T) {
 	if got.query != "a=1&a=9&b=2" {
 		t.Fatalf("query %s", got.query)
 	}
+	if req.URL != server.URL+"/items?a=1" {
+		t.Fatalf("url changed: %s", req.URL)
+	}
 }
 
 func TestExecuteEmptyBodySendsNothing(t *testing.T) {
@@ -220,5 +223,8 @@ func TestCopyDoesNotShareParamsOrHeaders(t *testing.T) {
 	}
 	if req.Body != `{"a":1}` {
 		t.Fatalf("body changed: %s", req.Body)
+	}
+	if req.URL != "http://example.com" {
+		t.Fatalf("url changed: %s", req.URL)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -245,6 +246,192 @@ func TestExecuteCommandSendsJSONAndIgnoresStaleResult(t *testing.T) {
 	if model.rctx.Response() != nil || model.rctx.Error() != nil {
 		t.Fatal("stale result was applied")
 	}
+}
+
+func TestNavigationHintsFollowFocus(t *testing.T) {
+	model := newTestModel(t)
+	model.setFocus(views.CollectionPaneView)
+	if !strings.Contains(model.navigation.View(), "Select: <enter> | Execute: x | New: n | Rename: r | Delete: d | Copy: c") {
+		t.Fatalf("collection hints %q", model.navigation.View())
+	}
+	model.setFocus(views.UrlPaneView)
+	view := model.navigation.View()
+	if !strings.Contains(view, "Execute: x | Select method: m | Edit: <enter> | Rename: r | Back: <esc>") {
+		t.Fatalf("url hints %q", view)
+	}
+	if strings.Contains(view, "Delete: d") {
+		t.Fatalf("url hints include delete: %q", view)
+	}
+}
+
+func TestMouseClickFocusesPaneAndSelectsRow(t *testing.T) {
+	model := newTestModel(t)
+	var ids []string
+	for _, name := range []string{"one", "two", "three"} {
+		req := internal.NewRequest(http.MethodGet, "http://example.com/"+name).WithName(name)
+		if err := model.requestStore.CreateRequest(*req); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, req.ID)
+	}
+	if err := model.reloadLists(); err != nil {
+		t.Fatal(err)
+	}
+	collection := paneRectFor(t, model, views.CollectionPaneView)
+	model.Update(leftClick(collection.x+2, collection.y+2))
+	if model.focus != views.CollectionPaneView {
+		t.Fatalf("focus %v", model.focus)
+	}
+	if model.rctx.Empty() || model.rctx.Request().ID != ids[1] {
+		t.Fatalf("selected %v", model.rctx.Request())
+	}
+
+	urlPane := paneRectFor(t, model, views.UrlPaneView)
+	model.Update(leftClick(urlPane.x+2, urlPane.y+1))
+	if model.focus != views.UrlPaneView {
+		t.Fatalf("focus %v", model.focus)
+	}
+	if model.rctx.Request().ID != ids[1] {
+		t.Fatal("url click changed the selection")
+	}
+
+	req := model.rctx.Request().Copy()
+	req.Body = "UNIQUE_BODY_MARKER"
+	if err := model.requestStore.UpdateRequest(req); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.reloadLists(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(model.View(), "UNIQUE_BODY_MARKER") {
+		t.Fatal("body is visible before the tab click")
+	}
+	request := paneRectFor(t, model, views.RequestPaneView)
+	model.Update(leftClick(request.x+1+19, request.y+1))
+	if model.focus != views.RequestPaneView {
+		t.Fatalf("focus %v", model.focus)
+	}
+	if !strings.Contains(model.View(), "UNIQUE_BODY_MARKER") {
+		t.Fatal("body tab did not show the body")
+	}
+}
+
+func TestMouseMotionDoesNotReloadOrMoveFocus(t *testing.T) {
+	model := newTestModel(t)
+	req := internal.NewRequest(http.MethodGet, "http://example.com").WithName("one")
+	if err := model.requestStore.CreateRequest(*req); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.reloadLists(); err != nil {
+		t.Fatal(err)
+	}
+	model.setFocus(views.UrlPaneView)
+	if err := os.Remove(filepath.Join(model.collectionStore.CurrentCollectionRequestDir(), req.ID)); err != nil {
+		t.Fatal(err)
+	}
+	model.Update(tea.MouseMsg{
+		X: 2, Y: 2,
+		Button: tea.MouseButtonLeft,
+		Action: tea.MouseActionMotion,
+	})
+	if model.focus != views.UrlPaneView {
+		t.Fatalf("focus %v", model.focus)
+	}
+	if model.rctx.Empty() || model.rctx.Request().ID != req.ID {
+		t.Fatal("motion reloaded the collection")
+	}
+}
+
+func TestMouseIgnoredWhileDialogIsOpen(t *testing.T) {
+	model := newTestModel(t)
+	req := internal.NewRequest(http.MethodGet, "http://example.com")
+	if err := model.requestStore.CreateRequest(*req); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.reloadLists(); err != nil {
+		t.Fatal(err)
+	}
+	model.setFocus(views.UrlPaneView)
+	model.Update(key("m"))
+	if model.focus != views.SelectMethodDialogView {
+		t.Fatalf("focus %v", model.focus)
+	}
+	collection := paneRectFor(t, model, views.CollectionPaneView)
+	model.Update(leftClick(collection.x+2, collection.y+2))
+	if model.focus != views.SelectMethodDialogView {
+		t.Fatalf("click changed focus to %v", model.focus)
+	}
+}
+
+func TestMouseWheelScrollsResponseWithoutFocus(t *testing.T) {
+	model := newTestModel(t)
+	req := internal.NewRequest(http.MethodGet, "http://example.com")
+	if err := model.requestStore.CreateRequest(*req); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.reloadLists(); err != nil {
+		t.Fatal(err)
+	}
+	model.rctx.SetResult(internal.NewResponse(200, []byte(strings.Repeat("line\n", 80)), nil), nil, time.Millisecond)
+	model.responsePane.Refresh()
+	model.setFocus(views.ResponsePaneView)
+	model.Update(key("]"))
+	model.setFocus(views.CollectionPaneView)
+	before := model.View()
+	rect := paneRectFor(t, model, views.ResponsePaneView)
+	model.Update(tea.MouseMsg{
+		X:      rect.x + 3,
+		Y:      rect.y + 4,
+		Button: tea.MouseButtonWheelDown,
+		Action: tea.MouseActionPress,
+	})
+	if model.focus != views.CollectionPaneView {
+		t.Fatalf("wheel moved focus to %v", model.focus)
+	}
+	if model.View() == before {
+		t.Fatal("wheel did not scroll the response body")
+	}
+}
+
+func TestRenderedPanesMatchHitRects(t *testing.T) {
+	model := newTestModel(t)
+	lines := strings.Split(model.View(), "\n")
+	checks := []struct {
+		marker string
+		view   views.View
+	}{
+		{marker: "[2]", view: views.CollectionListPaneView},
+		{marker: "[4]", view: views.RequestPaneView},
+		{marker: "[5]", view: views.ResponsePaneView},
+	}
+	for _, check := range checks {
+		found := -1
+		for i, line := range lines {
+			if strings.Contains(line, check.marker) {
+				found = i
+				break
+			}
+		}
+		rect := paneRectFor(t, model, check.view)
+		if found != rect.y {
+			t.Fatalf("%s rendered on line %d, hit rect y %d", check.marker, found, rect.y)
+		}
+	}
+}
+
+func paneRectFor(t *testing.T, model *RootModel, view views.View) paneRect {
+	t.Helper()
+	for _, rect := range model.paneRects() {
+		if rect.view == view {
+			return rect
+		}
+	}
+	t.Fatalf("missing rect %v", view)
+	return paneRect{}
+}
+
+func leftClick(x, y int) tea.MouseMsg {
+	return tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
 }
 
 func TestBlinkReachesOpenDialog(t *testing.T) {

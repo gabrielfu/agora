@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -108,6 +109,51 @@ func getKeyValueFromTableCursor(table *table.Model) (
 	key = row[0]
 	value = row[1]
 	return
+}
+
+// visibleTableRow maps a line in the rendered table body to a row index.
+// bubbles' table does not export its scroll offset. The field names match
+// the pinned table model.
+func visibleTableRow(t table.Model, line int) int {
+	if line < 0 {
+		return -1
+	}
+	v := reflect.ValueOf(t)
+	start := v.FieldByName("start")
+	viewport := v.FieldByName("viewport")
+	if !start.IsValid() || !viewport.IsValid() {
+		return line
+	}
+	yOffset := viewport.FieldByName("YOffset")
+	if !yOffset.IsValid() {
+		return line
+	}
+	return int(start.Int()) + int(yOffset.Int()) + line
+}
+
+// tabIndex returns the tab under a content x, or -1 when x is on a separator
+// or past the labels. Labels are joined with " - ".
+func tabIndex(labels []string, x int) int {
+	if x < 0 {
+		return -1
+	}
+	pos := 0
+	for i, label := range labels {
+		width := lipgloss.Width(label)
+		if x < pos+width {
+			return i
+		}
+		pos += width
+		if i == len(labels)-1 {
+			break
+		}
+		const separator = 3
+		if x < pos+separator {
+			return -1
+		}
+		pos += separator
+	}
+	return -1
 }
 
 func tableFooter(table *table.Model) string {

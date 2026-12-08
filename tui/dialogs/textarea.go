@@ -45,8 +45,8 @@ func (m *TextAreaDialog) SetValue(value string) {
 	m.textArea.SetValue(value)
 }
 
-func (m *TextAreaDialog) Focus() {
-	m.textArea.Focus()
+func (m *TextAreaDialog) Focus() tea.Cmd {
+	return m.textArea.Focus()
 }
 
 func (m TextAreaDialog) generateStyle() lipgloss.Style {
@@ -93,7 +93,7 @@ func (m *TextAreaDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 		}
 	}
 	m.textArea, cmd = m.textArea.Update(msg)
-	return m, tea.Batch(textarea.Blink, cmd)
+	return m, cmd
 }
 
 func (m *TextAreaDialog) View() string {

@@ -145,7 +145,7 @@ func (m *RequestPaneModel) SetBorderColor(color string) {
 }
 
 func (m RequestPaneModel) renderTabBar() string {
-	tabs := []string{"Params", "Headers", "Body"}
+	tabs := requestTabLabels()
 	tabs[m.tab] = focusedStyle.Render(tabs[m.tab])
 	separator := strings.Repeat(lipgloss.RoundedBorder().Bottom, m.width)
 	separator = lipgloss.NewStyle().Foreground(lipgloss.Color(m.borderColor)).Render(separator)
@@ -181,24 +181,24 @@ func (m RequestPaneModel) generateStyle() lipgloss.Style {
 		Height(m.height)
 }
 
-func (m *RequestPaneModel) handleUpdateParam() {
+func (m *RequestPaneModel) handleUpdateParam() tea.Cmd {
 	cursor, key, value, err := getKeyValueFromTableCursor(&m.table)
 	if err != nil {
-		return
+		return nil
 	}
 	m.textInputDialog.SetCmdFunc(updateParamCmdFunc(cursor, key))
 	m.textInputDialog.SetPrompt(focusedStyle.Render(key + "="))
 	m.textInputDialog.SetValue(value)
-	m.textInputDialog.Focus()
 	m.dctx.SetDialog(&m.textInputDialog)
+	return m.textInputDialog.Focus()
 }
 
-func (m *RequestPaneModel) handleNewParam() {
+func (m *RequestPaneModel) handleNewParam() tea.Cmd {
 	m.doubleTextInputDialog.SetCmdFunc(newParamCmdFunc)
 	m.doubleTextInputDialog.SetUpperValue("")
 	m.doubleTextInputDialog.SetLowerValue("")
-	m.doubleTextInputDialog.FocusUpper()
 	m.dctx.SetDialog(&m.doubleTextInputDialog)
+	return m.doubleTextInputDialog.FocusUpper()
 }
 
 func (m *RequestPaneModel) handleDeleteParam() tea.Cmd {
@@ -211,24 +211,24 @@ func (m *RequestPaneModel) handleDeleteParam() tea.Cmd {
 	})
 }
 
-func (m *RequestPaneModel) handleUpdateHeader() {
+func (m *RequestPaneModel) handleUpdateHeader() tea.Cmd {
 	cursor, key, value, err := getKeyValueFromTableCursor(&m.table)
 	if err != nil {
-		return
+		return nil
 	}
 	m.textInputDialog.SetCmdFunc(updateHeaderCmdFunc(cursor, key))
 	m.textInputDialog.SetPrompt(focusedStyle.Render(key + "="))
 	m.textInputDialog.SetValue(value)
-	m.textInputDialog.Focus()
 	m.dctx.SetDialog(&m.textInputDialog)
+	return m.textInputDialog.Focus()
 }
 
-func (m *RequestPaneModel) handleNewHeader() {
+func (m *RequestPaneModel) handleNewHeader() tea.Cmd {
 	m.doubleTextInputDialog.SetCmdFunc(newHeaderCmdFunc)
 	m.doubleTextInputDialog.SetUpperValue("")
 	m.doubleTextInputDialog.SetLowerValue("")
-	m.doubleTextInputDialog.FocusUpper()
 	m.dctx.SetDialog(&m.doubleTextInputDialog)
+	return m.doubleTextInputDialog.FocusUpper()
 }
 
 func (m *RequestPaneModel) handleDeleteHeader() tea.Cmd {
@@ -241,16 +241,16 @@ func (m *RequestPaneModel) handleDeleteHeader() tea.Cmd {
 	})
 }
 
-func (m *RequestPaneModel) handleUpdateBody() {
+func (m *RequestPaneModel) handleUpdateBody() tea.Cmd {
 	if m.rctx.Empty() {
-		return
+		return nil
 	}
 	request := m.rctx.Request()
 	body := string(request.Body)
 	m.textAreaDialog.SetCmdFunc(updateBodyCmdFunc)
 	m.textAreaDialog.SetValue(body)
-	m.textAreaDialog.Focus()
 	m.dctx.SetDialog(&m.textAreaDialog)
+	return m.textAreaDialog.Focus()
 }
 
 func (m *RequestPaneModel) handleDeleteBody() tea.Cmd {
@@ -314,20 +314,20 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 				case "enter":
 					switch m.tab {
 					case requestParamsTab:
-						m.handleUpdateParam()
+						cmds = append(cmds, m.handleUpdateParam())
 					case requestHeadersTab:
-						m.handleUpdateHeader()
+						cmds = append(cmds, m.handleUpdateHeader())
 					case requestBodyTab:
-						m.handleUpdateBody()
+						cmds = append(cmds, m.handleUpdateBody())
 					}
 				case "n":
 					switch m.tab {
 					case requestParamsTab:
-						m.handleNewParam()
+						cmds = append(cmds, m.handleNewParam())
 					case requestHeadersTab:
-						m.handleNewHeader()
+						cmds = append(cmds, m.handleNewHeader())
 					case requestBodyTab:
-						m.handleUpdateBody()
+						cmds = append(cmds, m.handleUpdateBody())
 					}
 				case "d":
 					switch m.tab {
@@ -359,6 +359,59 @@ func (m *RequestPaneModel) Blur() {
 
 func (m *RequestPaneModel) Focus() {
 	m.table.SetStyles(tableStyles())
+}
+
+func requestTabLabels() []string {
+	return []string{"Params", "Headers", "Body"}
+}
+
+// Click handles a left click. x and y are inside the pane border.
+// y 0 is the tab line. Data rows start two lines below that.
+func (m *RequestPaneModel) Click(x, y int) {
+	if y == 0 {
+		tab := tabIndex(requestTabLabels(), x)
+		if tab < 0 || requestPaneTab(tab) == m.tab {
+			return
+		}
+		m.tab = requestPaneTab(tab)
+		m.Refresh()
+		return
+	}
+	if y < 2 || m.tab == requestBodyTab || m.rctx.Empty() {
+		return
+	}
+	var n int
+	switch m.tab {
+	case requestParamsTab:
+		n = len(m.rctx.Request().Params)
+	case requestHeadersTab:
+		n = len(m.rctx.Request().Headers)
+	}
+	index := visibleTableRow(m.table, y-2)
+	if index < 0 || index >= n {
+		return
+	}
+	m.table.SetCursor(index)
+}
+
+// Scroll moves the body or the active table by delta lines.
+func (m *RequestPaneModel) Scroll(delta int) {
+	if delta == 0 {
+		return
+	}
+	if m.tab == requestBodyTab {
+		if delta < 0 {
+			m.viewport.LineUp(-delta)
+		} else {
+			m.viewport.LineDown(delta)
+		}
+		return
+	}
+	if delta < 0 {
+		m.table.MoveUp(-delta)
+	} else {
+		m.table.MoveDown(delta)
+	}
 }
 
 func (m RequestPaneModel) View() string {

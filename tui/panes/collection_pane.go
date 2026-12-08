@@ -158,6 +158,27 @@ func (m *CollectionPaneModel) Focus() {
 	m.table.SetStyles(tableStyles())
 }
 
+// ClickRow selects the visible table line. line is 0 at the first rendered
+// data row. The header is not part of the pane body.
+func (m *CollectionPaneModel) ClickRow(line int) {
+	index := visibleTableRow(m.table, line)
+	if index < 0 || index >= len(m.requests) {
+		return
+	}
+	m.table.SetCursor(index)
+	m.syncCursor(false)
+}
+
+// Scroll moves the selection. The table scrolls by moving its cursor.
+func (m *CollectionPaneModel) Scroll(delta int) {
+	if delta < 0 {
+		m.table.MoveUp(-delta)
+	} else if delta > 0 {
+		m.table.MoveDown(delta)
+	}
+	m.syncCursor(false)
+}
+
 func (m *CollectionPaneModel) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
@@ -174,8 +195,8 @@ func (m *CollectionPaneModel) Update(msg tea.Msg) tea.Cmd {
 		case "r":
 			if !m.rctx.Empty() {
 				m.editNameDialog.SetValue(m.rctx.Request().Name)
-				m.editNameDialog.Focus()
 				m.dctx.SetDialog(&m.editNameDialog)
+				return m.editNameDialog.Focus()
 			}
 		case "d":
 			if !m.rctx.Empty() {

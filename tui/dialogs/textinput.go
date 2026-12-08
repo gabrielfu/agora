@@ -43,8 +43,8 @@ func (m *TextInputDialog) SetValue(value string) {
 	m.textInput.SetValue(value)
 }
 
-func (m *TextInputDialog) Focus() {
-	m.textInput.Focus()
+func (m *TextInputDialog) Focus() tea.Cmd {
+	return m.textInput.Focus()
 }
 
 func (m TextInputDialog) generateStyle() lipgloss.Style {
@@ -86,7 +86,7 @@ func (m *TextInputDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 		}
 	}
 	m.textInput, cmd = m.textInput.Update(msg)
-	return m, tea.Batch(textinput.Blink, cmd)
+	return m, cmd
 }
 
 func (m *TextInputDialog) View() string {

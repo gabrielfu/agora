@@ -9,7 +9,6 @@ require (
 )
 
 require (
-	github.com/elliotchance/orderedmap/v2 v2.2.0
 	github.com/matoous/go-nanoid/v2 v2.1.0
 	github.com/tidwall/pretty v1.2.1
 	gopkg.in/yaml.v3 v3.0.1
