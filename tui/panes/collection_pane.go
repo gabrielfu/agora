@@ -195,8 +195,8 @@ func (m *CollectionPaneModel) Update(msg tea.Msg) tea.Cmd {
 		case "r":
 			if !m.rctx.Empty() {
 				m.editNameDialog.SetValue(m.rctx.Request().Name)
-				m.editNameDialog.Focus()
 				m.dctx.SetDialog(&m.editNameDialog)
+				return m.editNameDialog.Focus()
 			}
 		case "d":
 			if !m.rctx.Empty() {
