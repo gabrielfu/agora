@@ -25,7 +25,7 @@ func Run() error {
 	collectionRequestDir := collectionStore.CurrentCollectionRequestDir()
 	requestStore, err := internal.NewRequestFileStore(collectionRequestDir)
 	if err != nil {
-		return fmt.Errorf("error initializing collection store: %v", err)
+		return fmt.Errorf("error initializing request store: %v", err)
 	}
 	model := tui.NewRootModel(collectionStore, requestStore, tui.WithCollectionPaneWidth(0.33))
 	program := tea.NewProgram(model)
