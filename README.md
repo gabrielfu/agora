@@ -101,7 +101,7 @@ make test
 
 #### Coming Soon
 
-- [ ] Authentication helper
+- [ ] Authentication helper (no auth, API key as a header or query parameter, basic auth, bearer token)
 - [ ] Environments
 - [ ] Request timeout
 - [ ] File upload
