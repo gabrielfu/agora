@@ -177,10 +177,6 @@ func (m *ResponsePaneModel) Refresh() {
 }
 
 func (m *ResponsePaneModel) Update(msg tea.Msg) tea.Cmd {
-	var (
-		cmd  tea.Cmd
-		cmds []tea.Cmd
-	)
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		switch msg.String() {
@@ -192,11 +188,19 @@ func (m *ResponsePaneModel) Update(msg tea.Msg) tea.Cmd {
 			m.switchTab(1)
 		}
 	}
-	m.viewport, cmd = m.viewport.Update(msg)
-	cmds = append(cmds, cmd)
+	return m.updateVisible(msg)
+}
+
+// updateVisible sends the message to the widget on the current tab.
+// Headers shows the table. Body shows the scroller.
+func (m *ResponsePaneModel) updateVisible(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	if m.tab == responseBodyTab {
+		m.viewport, cmd = m.viewport.Update(msg)
+		return cmd
+	}
 	m.table, cmd = m.table.Update(msg)
-	cmds = append(cmds, cmd)
-	return tea.Batch(cmds...)
+	return cmd
 }
 
 // Invalidate forces the next Refresh to rebuild the wrapped body.

@@ -269,11 +269,7 @@ func (m *RequestPaneModel) Refresh() {
 }
 
 func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
-	var (
-		cmd     tea.Cmd
-		cmds    []tea.Cmd
-		refresh bool
-	)
+	var refresh bool
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		if m.dctx.Empty() {
@@ -295,29 +291,29 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 				case "enter":
 					switch m.tab {
 					case requestParamsTab:
-						cmds = append(cmds, m.handleUpdateParam())
+						return m.handleUpdateParam()
 					case requestHeadersTab:
-						cmds = append(cmds, m.handleUpdateHeader())
+						return m.handleUpdateHeader()
 					case requestBodyTab:
-						cmds = append(cmds, m.handleUpdateBody())
+						return m.handleUpdateBody()
 					}
 				case "n":
 					switch m.tab {
 					case requestParamsTab:
-						cmds = append(cmds, m.handleNewParam())
+						return m.handleNewParam()
 					case requestHeadersTab:
-						cmds = append(cmds, m.handleNewHeader())
+						return m.handleNewHeader()
 					case requestBodyTab:
-						cmds = append(cmds, m.handleUpdateBody())
+						return m.handleUpdateBody()
 					}
 				case "d":
 					switch m.tab {
 					case requestParamsTab:
-						cmds = append(cmds, m.handleDeleteParam())
+						return m.handleDeleteParam()
 					case requestHeadersTab:
-						cmds = append(cmds, m.handleDeleteHeader())
+						return m.handleDeleteHeader()
 					case requestBodyTab:
-						cmds = append(cmds, m.handleDeleteBody())
+						return m.handleDeleteBody()
 					}
 				}
 			}
@@ -325,13 +321,21 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 	}
 	if refresh {
 		m.Refresh()
-		return tea.Batch(cmds...)
+		return nil
 	}
-	m.viewport, cmd = m.viewport.Update(msg)
-	cmds = append(cmds, cmd)
+	return m.updateVisible(msg)
+}
+
+// updateVisible sends the message to the widget on the current tab.
+// Params and Headers show the table. Body shows the scroller.
+func (m *RequestPaneModel) updateVisible(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	if m.tab == requestBodyTab {
+		m.viewport, cmd = m.viewport.Update(msg)
+		return cmd
+	}
 	m.table, cmd = m.table.Update(msg)
-	cmds = append(cmds, cmd)
-	return tea.Batch(cmds...)
+	return cmd
 }
 
 func (m *RequestPaneModel) Blur() {
