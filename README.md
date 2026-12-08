@@ -44,6 +44,33 @@ agora .
 agora /another/project
 ```
 
+### Development
+
+Go 1.22 or newer is required. From the repository root, build a binary next to the source and run that file. This uses the code in your checkout, not a binary installed with `go install`.
+
+```shell
+go build -o agora .
+./agora
+```
+
+On Windows the output file is `agora.exe`. Run `agora.exe`.
+
+The binary uses the same data paths as a release build. `./agora` reads and writes `$HOME/.agora`. Pass a directory when you want a workspace that stays separate from your real data:
+
+```shell
+# reads and writes `./.agora`
+./agora .
+
+# reads and writes `/tmp/agora-dev/.agora`
+./agora /tmp/agora-dev
+```
+
+Run the test suite with:
+
+```shell
+make test
+```
+
 ### Features
 
 - [X] Send HTTP requests (only JSON body supported)
