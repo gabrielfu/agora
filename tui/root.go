@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/dialogs"
 	"github.com/gabrielfu/agora/tui/messages"
@@ -406,7 +406,7 @@ func (m *RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.fail(err)
 		}
 		return m.finish()
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.dctx.Empty() && (msg.String() == "ctrl+c" || msg.String() == "q") {
 			m.cancelExec()
 			return m, tea.Quit
@@ -421,22 +421,22 @@ func (m *RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.finish(m.updateFocusedPane(msg))
-	case tea.MouseMsg:
+	case tea.MouseClickMsg:
 		if !m.enoughSpace || m.width <= 0 || !m.dctx.Empty() {
 			return m, nil
 		}
-		// Cell motion reports drag. Those messages must not refresh panes.
-		if msg.Action != tea.MouseActionPress {
+		if msg.Button != tea.MouseLeft {
 			return m, nil
 		}
-		switch msg.Button {
-		case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
-			return m.finish(m.scrollAt(msg))
-		case tea.MouseButtonLeft:
-			return m.finish(m.clickAt(msg))
-		default:
+		return m.finish(m.clickAt(msg.X, msg.Y))
+	case tea.MouseWheelMsg:
+		if !m.enoughSpace || m.width <= 0 || !m.dctx.Empty() {
 			return m, nil
 		}
+		return m.finish(m.scrollAt(msg.X, msg.Y, msg.Button))
+	case tea.MouseMsg:
+		// Motion and release must not refresh panes.
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width = msg.Width - 2
 		m.height = msg.Height - 3
@@ -546,14 +546,14 @@ func (m *RootModel) paneAt(x, y int) (paneRect, bool) {
 	return paneRect{}, false
 }
 
-func (m *RootModel) clickAt(msg tea.MouseMsg) tea.Cmd {
-	rect, ok := m.paneAt(msg.X, msg.Y)
+func (m *RootModel) clickAt(x, y int) tea.Cmd {
+	rect, ok := m.paneAt(x, y)
 	if !ok {
 		return nil
 	}
 	prev := m.selectedID()
 	m.setFocus(rect.view)
-	if cx, cy, inside := rect.content(msg.X, msg.Y); inside {
+	if cx, cy, inside := rect.content(x, y); inside {
 		switch rect.view {
 		case views.CollectionPaneView:
 			m.collectionPane.ClickRow(cy)
@@ -567,13 +567,13 @@ func (m *RootModel) clickAt(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-func (m *RootModel) scrollAt(msg tea.MouseMsg) tea.Cmd {
-	rect, ok := m.paneAt(msg.X, msg.Y)
+func (m *RootModel) scrollAt(x, y int, button tea.MouseButton) tea.Cmd {
+	rect, ok := m.paneAt(x, y)
 	if !ok {
 		return nil
 	}
 	delta := 3
-	if msg.Button == tea.MouseButtonWheelUp {
+	if button == tea.MouseWheelUp {
 		delta = -3
 	}
 	prev := m.selectedID()
@@ -600,11 +600,20 @@ func collectionName(msg tea.Msg) string {
 	}
 }
 
-func (m RootModel) View() string {
+func (m RootModel) View() tea.View {
+	view := tea.NewView(m.render())
+	view.AltScreen = true
+	view.MouseMode = tea.MouseModeCellMotion
+	return view
+}
+
+func (m RootModel) render() string {
 	if !m.enoughSpace {
-		return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Render(
+		boxW := max(m.width, 0)
+		boxH := max(m.height, 0)
+		return styles.RenderIn(styles.SizedBorder(lipgloss.RoundedBorder(), "", boxW, boxH, true),
 			lipgloss.Place(
-				m.width, m.height,
+				boxW, boxH,
 				lipgloss.Center, lipgloss.Center,
 				"Not enough space to render panels",
 			),

@@ -1,9 +1,9 @@
 package dialogs
 
 import (
-	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/tui/messages"
 	"github.com/gabrielfu/agora/tui/styles"
 	"github.com/gabrielfu/agora/tui/views"
@@ -26,8 +26,13 @@ type TextAreaDialog struct {
 func NewTextAreaDialog(maxWidth, maxHeight int, title, footer []string, submitCmdFunc TextAreaCmdFunc, exitView views.View) TextAreaDialog {
 	t := textarea.New()
 	t.Prompt = ""
-	t.FocusedStyle.LineNumber = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
-	t.BlurredStyle.LineNumber = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+	lineNumber := lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+	areaStyles := t.Styles()
+	areaStyles.Focused.LineNumber = lineNumber
+	areaStyles.Blurred.LineNumber = lineNumber
+	t.SetStyles(areaStyles)
+	t.SetWidth(maxWidth - 2)
+	t.SetHeight(maxHeight)
 	return TextAreaDialog{
 		width:         maxWidth,
 		maxWidth:      maxWidth,
@@ -55,12 +60,7 @@ func (m TextAreaDialog) generateStyle() lipgloss.Style {
 		styles.GenerateBorderOption{Title: m.title, Footer: m.footer},
 		m.width,
 	)
-	return lipgloss.NewStyle().
-		BorderStyle(border).
-		BorderForeground(lipgloss.Color(styles.FocusBorderColor)).
-		Width(m.width).
-		Height(m.height).
-		Padding(0, 1)
+	return styles.SizedBorder(border, styles.FocusBorderColor, m.width, m.height, true).Padding(0, 1)
 }
 
 func (m TextAreaDialog) exit() tea.Cmd {
@@ -69,10 +69,12 @@ func (m TextAreaDialog) exit() tea.Cmd {
 
 func (m *TextAreaDialog) SetWidth(windowWidth int) {
 	m.width = min(m.maxWidth, windowWidth-4)
+	m.textArea.SetWidth(max(m.width-2, 1))
 }
 
 func (m *TextAreaDialog) SetHeight(windowHeight int) {
 	m.height = min(m.maxHeight, windowHeight-7)
+	m.textArea.SetHeight(max(m.height, 1))
 }
 
 func (m *TextAreaDialog) SetCmdFunc(cmdFunc TextAreaCmdFunc) {
@@ -82,7 +84,7 @@ func (m *TextAreaDialog) SetCmdFunc(cmdFunc TextAreaCmdFunc) {
 func (m *TextAreaDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+w":
 			return m, tea.Batch(m.exit(), m.submitCmdFunc(m.textArea.Value()))
@@ -97,5 +99,5 @@ func (m *TextAreaDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 }
 
 func (m *TextAreaDialog) View() string {
-	return m.generateStyle().Render(m.textArea.View())
+	return styles.RenderIn(m.generateStyle(), m.textArea.View())
 }

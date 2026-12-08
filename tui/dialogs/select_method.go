@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/charmbracelet/bubbles/list"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/messages"
 	"github.com/gabrielfu/agora/tui/styles"
@@ -58,7 +58,8 @@ type SelectMethodDialog struct {
 
 func NewSelectMethodDialog() SelectMethodDialog {
 	width := 10
-	l := list.New(methods, itemDelegate{}, width, 7)
+	// Padding takes one column on each side, so the list matches the inner box.
+	l := list.New(methods, itemDelegate{}, width-2, 7)
 	l.SetShowTitle(false)
 	l.SetShowStatusBar(false)
 	l.SetFilteringEnabled(false)
@@ -74,11 +75,7 @@ func (m SelectMethodDialog) generateStyle() lipgloss.Style {
 		styles.GenerateBorderOption{Title: []string{"Method"}},
 		m.width,
 	)
-	return lipgloss.NewStyle().
-		BorderStyle(border).
-		BorderForeground(lipgloss.Color(styles.FocusBorderColor)).
-		Width(m.width).
-		Padding(0, 1)
+	return styles.SizedBorder(border, styles.FocusBorderColor, m.width, 0, false).Padding(0, 1)
 }
 
 func (m SelectMethodDialog) exit() tea.Cmd {
@@ -98,11 +95,11 @@ func (m *SelectMethodDialog) SetHeight(width int) {}
 
 func (m *SelectMethodDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.Type {
-		case tea.KeyEnter:
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "enter":
 			return m, tea.Batch(m.exit(), m.updateRequest())
-		case tea.KeyCtrlC, tea.KeyEsc:
+		case "ctrl+c", "esc":
 			return m, m.exit()
 		}
 	}
@@ -112,5 +109,5 @@ func (m *SelectMethodDialog) Update(msg tea.Msg) (any, tea.Cmd) {
 }
 
 func (m *SelectMethodDialog) View() string {
-	return m.generateStyle().Render(m.list.View())
+	return styles.RenderIn(m.generateStyle(), m.list.View())
 }

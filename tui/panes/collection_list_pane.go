@@ -3,9 +3,9 @@ package panes
 import (
 	"strconv"
 
-	"github.com/charmbracelet/bubbles/list"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/tui/dialogs"
 	"github.com/gabrielfu/agora/tui/messages"
 	"github.com/gabrielfu/agora/tui/states"
@@ -97,11 +97,7 @@ func (m CollectionListPaneModel) generateStyle() lipgloss.Style {
 		},
 		m.width,
 	)
-	return lipgloss.NewStyle().
-		BorderStyle(border).
-		BorderForeground(lipgloss.Color(m.borderColor)).
-		Width(m.width).
-		Height(m.height)
+	return styles.SizedBorder(border, m.borderColor, m.width, m.height, true)
 }
 
 func (m *CollectionListPaneModel) Blur() {
@@ -177,7 +173,7 @@ func (m *CollectionListPaneModel) Update(msg tea.Msg) tea.Cmd {
 		cmds []tea.Cmd
 	)
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "enter":
 			item, ok := m.list.SelectedItem().(simpleItem)
@@ -201,5 +197,5 @@ func (m *CollectionListPaneModel) Update(msg tea.Msg) tea.Cmd {
 
 func (m CollectionListPaneModel) View() string {
 	text := m.list.View()
-	return m.generateStyle().Render(text)
+	return styles.RenderIn(m.generateStyle(), text)
 }

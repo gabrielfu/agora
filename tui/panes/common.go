@@ -4,14 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"reflect"
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/table"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/gabrielfu/agora/tui/styles"
 )
 
@@ -65,43 +63,47 @@ var (
 	tableBlurSelectedStyle = lipgloss.NewStyle()
 )
 
-func tableStyles() table.Styles {
-	s := table.DefaultStyles()
-	s.Selected = tableSelectedStyle
-	s.Cell = lipgloss.NewStyle()
-	return s
+func keyColumnStyle(_, col int, _ string) lipgloss.Style {
+	if col == 0 {
+		return lipgloss.NewStyle().
+			Foreground(lipgloss.Color(styles.KeyColor)).
+			Bold(true)
+	}
+	return lipgloss.NewStyle()
 }
 
-func tableBlurStyles() table.Styles {
-	s := table.DefaultStyles()
-	s.Selected = tableBlurSelectedStyle
-	s.Cell = lipgloss.NewStyle()
-	return s
+func tableStyles() tableStyleSet {
+	return tableStyleSet{
+		Selected: tableSelectedStyle,
+		Cell:     lipgloss.NewStyle(),
+	}
 }
 
-func renderTableWithoutHeader(table *table.Model) string {
-	t := table.View()
-	ts := strings.SplitN(t, "\n", 2)
-	return ts[len(ts)-1]
+func tableBlurStyles() tableStyleSet {
+	return tableStyleSet{
+		Selected: tableBlurSelectedStyle,
+		Cell:     lipgloss.NewStyle(),
+	}
 }
 
-func makeKeyValueColumns(width int) []table.Column {
+func makeKeyValueColumns(width int) []column {
 	keyWidth := int(float64(width) * 0.4)
-	return []table.Column{
+	return []column{
 		{Title: "Key", Width: keyWidth},
 		{Title: "Value", Width: width - keyWidth},
 	}
 }
 
-func getKeyValueFromTableCursor(table *table.Model) (
+func getKeyValueFromTableCursor(table *selectableTable) (
 	cursor int, key string, value string, err error,
 ) {
 	cursor = table.Cursor()
-	if cursor < 0 || cursor >= len(table.Rows()) {
+	rows := table.Rows()
+	if cursor < 0 || cursor >= len(rows) {
 		err = errors.New("cursor out of bounds")
 		return
 	}
-	row := table.Rows()[cursor]
+	row := rows[cursor]
 	if len(row) != 2 {
 		err = errors.New("invalid row")
 		return
@@ -112,23 +114,9 @@ func getKeyValueFromTableCursor(table *table.Model) (
 }
 
 // visibleTableRow maps a line in the rendered table body to a row index.
-// bubbles' table does not export its scroll offset. The field names match
-// the pinned table model.
-func visibleTableRow(t table.Model, line int) int {
-	if line < 0 {
-		return -1
-	}
-	v := reflect.ValueOf(t)
-	start := v.FieldByName("start")
-	viewport := v.FieldByName("viewport")
-	if !start.IsValid() || !viewport.IsValid() {
-		return line
-	}
-	yOffset := viewport.FieldByName("YOffset")
-	if !yOffset.IsValid() {
-		return line
-	}
-	return int(start.Int()) + int(yOffset.Int()) + line
+// line 0 is the first data row on screen.
+func visibleTableRow(t selectableTable, line int) int {
+	return t.visibleRow(line)
 }
 
 // tabIndex returns the tab under a content x, or -1 when x is on a separator
@@ -156,7 +144,7 @@ func tabIndex(labels []string, x int) int {
 	return -1
 }
 
-func tableFooter(table *table.Model) string {
+func tableFooter(table *selectableTable) string {
 	cursor := table.Cursor() + 1
 	total := len(table.Rows())
 	cursorString := " -"

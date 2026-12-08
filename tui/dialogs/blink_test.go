@@ -4,16 +4,16 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/gabrielfu/agora/tui/views"
 )
 
 func TestDialogsDoNotMultiplyBlinks(t *testing.T) {
-	steps := []tea.KeyMsg{
-		{Type: tea.KeyRunes, Runes: []rune("a")},
-		{Type: tea.KeyRunes, Runes: []rune("b")},
-		{Type: tea.KeyEnter},
-		{Type: tea.KeyRunes, Runes: []rune("c")},
+	steps := []tea.KeyPressMsg{
+		{Code: 'a', Text: "a"},
+		{Code: 'b', Text: "b"},
+		{Code: tea.KeyEnter},
+		{Code: 'c', Text: "c"},
 	}
 	t.Run("param and header", func(t *testing.T) {
 		dialog := NewDoubleTextInputDialog(
@@ -40,10 +40,10 @@ func TestDialogsDoNotMultiplyBlinks(t *testing.T) {
 	})
 	t.Run("method", func(t *testing.T) {
 		dialog := NewSelectMethodDialog()
-		assertNoBlinkStorm(t, &dialog, []tea.KeyMsg{
-			{Type: tea.KeyDown},
-			{Type: tea.KeyRunes, Runes: []rune("j")},
-			{Type: tea.KeyEnter},
+		assertNoBlinkStorm(t, &dialog, []tea.KeyPressMsg{
+			{Code: tea.KeyDown},
+			{Code: 'j', Text: "j"},
+			{Code: tea.KeyEnter},
 		})
 	})
 }
@@ -52,7 +52,7 @@ type updater interface {
 	Update(tea.Msg) (any, tea.Cmd)
 }
 
-func assertNoBlinkStorm(t *testing.T, dialog updater, steps []tea.KeyMsg) {
+func assertNoBlinkStorm(t *testing.T, dialog updater, steps []tea.KeyPressMsg) {
 	t.Helper()
 	var cmd tea.Cmd
 	for _, key := range steps {

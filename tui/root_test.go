@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/messages"
 	"github.com/gabrielfu/agora/tui/views"
@@ -33,8 +34,16 @@ func newTestModel(t *testing.T) *RootModel {
 	return model
 }
 
-func key(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+func key(s string) tea.KeyPressMsg {
+	msg := tea.KeyPressMsg{Text: s}
+	if r := []rune(s); len(r) == 1 {
+		msg.Code = r[0]
+	}
+	return msg
+}
+
+func viewContent(model *RootModel) string {
+	return model.View().Content
 }
 
 func TestFocusKeyDoesNotReloadOrResetResponse(t *testing.T) {
@@ -137,7 +146,7 @@ func TestEmptyExecuteAndEmptyCollectionDoNotPanic(t *testing.T) {
 
 	model.collectionListPane.SetCollections(nil)
 	model.setFocus(views.CollectionListPaneView)
-	model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
 func TestInvalidCollectionNameSetsStatus(t *testing.T) {
@@ -303,7 +312,7 @@ func TestMouseClickFocusesPaneAndSelectsRow(t *testing.T) {
 	if err := model.reloadLists(); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(model.View(), "UNIQUE_BODY_MARKER") {
+	if strings.Contains(viewContent(model), "UNIQUE_BODY_MARKER") {
 		t.Fatal("body is visible before the tab click")
 	}
 	request := paneRectFor(t, model, views.RequestPaneView)
@@ -311,7 +320,7 @@ func TestMouseClickFocusesPaneAndSelectsRow(t *testing.T) {
 	if model.focus != views.RequestPaneView {
 		t.Fatalf("focus %v", model.focus)
 	}
-	if !strings.Contains(model.View(), "UNIQUE_BODY_MARKER") {
+	if !strings.Contains(viewContent(model), "UNIQUE_BODY_MARKER") {
 		t.Fatal("body tab did not show the body")
 	}
 }
@@ -329,11 +338,7 @@ func TestMouseMotionDoesNotReloadOrMoveFocus(t *testing.T) {
 	if err := os.Remove(filepath.Join(model.collectionStore.CurrentCollectionRequestDir(), req.ID)); err != nil {
 		t.Fatal(err)
 	}
-	model.Update(tea.MouseMsg{
-		X: 2, Y: 2,
-		Button: tea.MouseButtonLeft,
-		Action: tea.MouseActionMotion,
-	})
+	model.Update(tea.MouseMotionMsg{X: 2, Y: 2, Button: tea.MouseLeft})
 	if model.focus != views.UrlPaneView {
 		t.Fatalf("focus %v", model.focus)
 	}
@@ -377,25 +382,24 @@ func TestMouseWheelScrollsResponseWithoutFocus(t *testing.T) {
 	model.setFocus(views.ResponsePaneView)
 	model.Update(key("]"))
 	model.setFocus(views.CollectionPaneView)
-	before := model.View()
+	before := viewContent(model)
 	rect := paneRectFor(t, model, views.ResponsePaneView)
-	model.Update(tea.MouseMsg{
+	model.Update(tea.MouseWheelMsg{
 		X:      rect.x + 3,
 		Y:      rect.y + 4,
-		Button: tea.MouseButtonWheelDown,
-		Action: tea.MouseActionPress,
+		Button: tea.MouseWheelDown,
 	})
 	if model.focus != views.CollectionPaneView {
 		t.Fatalf("wheel moved focus to %v", model.focus)
 	}
-	if model.View() == before {
+	if viewContent(model) == before {
 		t.Fatal("wheel did not scroll the response body")
 	}
 }
 
 func TestRenderedPanesMatchHitRects(t *testing.T) {
 	model := newTestModel(t)
-	lines := strings.Split(model.View(), "\n")
+	lines := strings.Split(viewContent(model), "\n")
 	checks := []struct {
 		marker string
 		view   views.View
@@ -430,8 +434,8 @@ func paneRectFor(t *testing.T, model *RootModel, view views.View) paneRect {
 	return paneRect{}
 }
 
-func leftClick(x, y int) tea.MouseMsg {
-	return tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+func leftClick(x, y int) tea.MouseClickMsg {
+	return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}
 }
 
 func TestBlinkReachesOpenDialog(t *testing.T) {
@@ -444,5 +448,46 @@ func TestBlinkReachesOpenDialog(t *testing.T) {
 	_, cmd := model.Update(textinput.Blink())
 	if cmd == nil {
 		t.Fatal("blink was not forwarded to the dialog")
+	}
+}
+
+func TestViewKeepsAltScreenAndMouse(t *testing.T) {
+	model := newTestModel(t)
+	view := model.View()
+	if !view.AltScreen || view.MouseMode != tea.MouseModeCellMotion {
+		t.Fatalf("alt %v mouse %v", view.AltScreen, view.MouseMode)
+	}
+	model.Update(tea.WindowSizeMsg{Width: 20, Height: 5})
+	view = model.View()
+	if !view.AltScreen || view.MouseMode != tea.MouseModeCellMotion {
+		t.Fatal("small terminal dropped alt screen or mouse")
+	}
+	if !strings.Contains(view.Content, "Not enough space") {
+		t.Fatalf("content %q", view.Content)
+	}
+}
+
+func TestLayoutFitsWindow(t *testing.T) {
+	model := newTestModel(t)
+	req := internal.NewRequest(http.MethodPost, "http://example.com/"+strings.Repeat("segment/", 30)).
+		WithName(strings.Repeat("long-name-", 20))
+	if err := model.requestStore.CreateRequest(*req); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.reloadLists(); err != nil {
+		t.Fatal(err)
+	}
+	model.rctx.SetResult(internal.NewResponse(200, []byte(strings.Repeat("response body text ", 40)), nil), nil, time.Millisecond)
+	model.responsePane.Refresh()
+	model.setFocus(views.ResponsePaneView)
+	model.Update(key("]"))
+	lines := strings.Split(viewContent(model), "\n")
+	if len(lines) > 40 {
+		t.Fatalf("%d lines", len(lines))
+	}
+	for i, line := range lines {
+		if width := ansi.StringWidth(line); width > 120 {
+			t.Fatalf("line %d is %d columns", i, width)
+		}
 	}
 }
