@@ -7,12 +7,12 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/dialogs"
-	"github.com/gabrielfu/agora/tui/messages"
-	"github.com/gabrielfu/agora/tui/states"
-	"github.com/gabrielfu/agora/tui/styles"
-	"github.com/gabrielfu/agora/tui/views"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/dialogs"
+	"github.com/gabrielfu/refire/tui/messages"
+	"github.com/gabrielfu/refire/tui/states"
+	"github.com/gabrielfu/refire/tui/styles"
+	"github.com/gabrielfu/refire/tui/views"
 )
 
 var focusedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(styles.FocusBorderColor))

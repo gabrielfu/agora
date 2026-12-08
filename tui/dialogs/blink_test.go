@@ -5,7 +5,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/gabrielfu/agora/tui/views"
+	"github.com/gabrielfu/refire/tui/views"
 )
 
 func TestDialogsDoNotMultiplyBlinks(t *testing.T) {

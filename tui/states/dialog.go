@@ -1,6 +1,6 @@
 package states
 
-import "github.com/gabrielfu/agora/tui/dialogs"
+import "github.com/gabrielfu/refire/tui/dialogs"
 
 type DialogContext struct {
 	dialog dialogs.Dialog

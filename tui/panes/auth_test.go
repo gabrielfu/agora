@@ -6,10 +6,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/dialogs"
-	"github.com/gabrielfu/agora/tui/messages"
-	"github.com/gabrielfu/agora/tui/states"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/dialogs"
+	"github.com/gabrielfu/refire/tui/messages"
+	"github.com/gabrielfu/refire/tui/states"
 )
 
 func updateFrom(t *testing.T, cmd tea.Cmd) messages.UpdateRequestMsg {

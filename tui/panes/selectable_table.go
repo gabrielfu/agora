@@ -12,7 +12,7 @@ import (
 // selectableTable draws rows with a style per cell.
 //
 // The bubbles table in v2 paints every cell with one style, then paints the
-// selection over the whole row. Agora colors the method and key columns, and
+// selection over the whole row. Refire colors the method and key columns, and
 // that color has to stay on top of the selection background. This model keeps
 // the rendering of the pinned bubbles table: style the cell, inherit the
 // selection onto that cell, then paint the selection across the row.

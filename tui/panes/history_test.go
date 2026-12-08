@@ -6,8 +6,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/states"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/states"
 )
 
 func TestHistoryKeysStayOnTheVisibleTab(t *testing.T) {

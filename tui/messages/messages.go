@@ -1,8 +1,8 @@
 package messages
 
 import (
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/views"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/views"
 )
 
 type SetFocusMsg struct {

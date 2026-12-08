@@ -7,9 +7,9 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/gabrielfu/agora/tui/messages"
-	"github.com/gabrielfu/agora/tui/styles"
-	"github.com/gabrielfu/agora/tui/views"
+	"github.com/gabrielfu/refire/tui/messages"
+	"github.com/gabrielfu/refire/tui/styles"
+	"github.com/gabrielfu/refire/tui/views"
 )
 
 // SelectListCmdFunc runs with the chosen entry.

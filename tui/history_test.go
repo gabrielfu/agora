@@ -11,9 +11,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/messages"
-	"github.com/gabrielfu/agora/tui/views"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/messages"
+	"github.com/gabrielfu/refire/tui/views"
 )
 
 func historyDir(t *testing.T, model *RootModel, requestID string) string {

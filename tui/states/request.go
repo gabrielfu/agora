@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/gabrielfu/agora/internal"
+	"github.com/gabrielfu/refire/internal"
 )
 
 // HistoryLoader reads the saved attempts for a request, newest first.

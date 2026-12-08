@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/gabrielfu/agora/internal"
-	"github.com/gabrielfu/agora/tui/views"
+	"github.com/gabrielfu/refire/internal"
+	"github.com/gabrielfu/refire/tui/views"
 )
 
 func applyReturned(t *testing.T, model *RootModel, cmd tea.Cmd) {

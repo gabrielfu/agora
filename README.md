@@ -1,7 +1,7 @@
-### Agora - Terminal based API client
+### Refire - Terminal based API client
 
-Agora is a simple and basic app that lets you build API requests on the terminal. 
-Inspired by [lazygit](https://github.com/jesseduffield/lazygit) and [Postman](https://www.postman.com). 
+Refire is a simple and basic app that lets you build API requests on the terminal.
+Inspired by [lazygit](https://github.com/jesseduffield/lazygit) and [Postman](https://www.postman.com).
 Powered by [Bubble Tea](https://github.com/charmbracelet/bubbletea).
 
 This tool is intended for backend developers who are prototyping API servers and want to
@@ -18,71 +18,71 @@ https://github.com/user-attachments/assets/a70e0878-d1b4-4977-8043-249830afb623
 
 #### Binary Release
 
-For Windows, MacOS and Linux, you can download from [GitHub release page](https://github.com/gabrielfu/agora/releases)
+For Windows, MacOS and Linux, you can download from [GitHub release page](https://github.com/gabrielfu/refire/releases)
 
 #### Install from Source
 
 ```shell
-go install github.com/gabrielfu/agora
+go install github.com/gabrielfu/refire@latest
 ```
 
 ### Usage
 
-Run `agora` anywhere. Collections are stored under `$HOME/.agora`, in one subdirectory per workspace. `agora` with no arguments opens the default workspace:
+Run `refire` anywhere. Collections are stored under `$HOME/.refire`, in one subdirectory per workspace. `refire` with no arguments opens the default workspace:
 
 ```shell
-agora
+refire
 ```
 
 ```text
-~/.agora/workspaces/default/collections/
+~/.refire/workspaces/default/collections/
 ```
 
 Each request keeps its recent responses in that collection's `history` directory, next to `requests`.
 
-Pass a directory to open a separate workspace for that project. The directory only selects the workspace. Agora does not create a `.agora` directory inside it.
+Pass a directory to open a separate workspace for that project. The directory only selects the workspace. Refire does not create a directory inside it.
 
 ```shell
 # workspace for the current directory
-agora .
+refire .
 
 # workspace for another project
-agora /another/project
+refire /another/project
 ```
 
 Project workspaces are a single directory. Each `/` in the absolute path is written as `--`:
 
 ```text
-~/.agora/workspaces/--home--user--code--my-api/collections/
+~/.refire/workspaces/--home--user--code--my-api/collections/
 ```
 
-`agora .` and `agora /another/project` open the same workspace when `.` is that project. Moving or renaming the project starts a fresh workspace, because the path is the workspace name. The previous directory stays under `workspaces/` and can be renamed to match the new path.
+`refire .` and `refire /another/project` open the same workspace when `.` is that project. Moving or renaming the project starts a fresh workspace, because the path is the workspace name. The previous directory stays under `workspaces/` and can be renamed to match the new path.
 
-Set `AGORA_HOME` to keep every workspace somewhere other than `$HOME/.agora`:
+Set `REFIRE_HOME` to keep every workspace somewhere other than `$HOME/.refire`:
 
 ```shell
-AGORA_HOME=/tmp/agora-dev agora
-AGORA_HOME=/tmp/agora-dev agora .
+REFIRE_HOME=/tmp/refire-dev refire
+REFIRE_HOME=/tmp/refire-dev refire .
 ```
 
-Collections saved by an older version in `~/.agora/collections`, or in a project `.agora` directory, are moved into the matching workspace the next time that workspace is opened. An empty project `.agora` directory is removed. Other files left in that directory are left in place.
+Collections saved by an older version directly in that home directory's `collections` folder, or in a project `.refire` directory, are moved into the matching workspace the next time that workspace is opened. An empty project `.refire` directory is removed. Other files left in that directory are left in place.
 
 ### Development
 
 Go 1.26 or newer is required. From the repository root, build a binary next to the source and run that file. This uses the code in your checkout, not a binary installed with `go install`.
 
 ```shell
-go build -o agora .
-./agora
+go build -o refire .
+./refire
 ```
 
-On Windows the output file is `agora.exe`. Run `agora.exe`.
+On Windows the output file is `refire.exe`. Run `refire.exe`.
 
-The binary uses the same data paths as a release build. `./agora` reads and writes `$HOME/.agora/workspaces/default`. Point `AGORA_HOME` at a scratch directory when you want that data kept away from your real collections:
+The binary uses the same data paths as a release build. `./refire` reads and writes `$HOME/.refire/workspaces/default`. Point `REFIRE_HOME` at a scratch directory when you want that data kept away from your real collections:
 
 ```shell
-AGORA_HOME=/tmp/agora-dev ./agora
-AGORA_HOME=/tmp/agora-dev ./agora .
+REFIRE_HOME=/tmp/refire-dev ./refire
+REFIRE_HOME=/tmp/refire-dev ./refire .
 ```
 
 Run the test suite with:
