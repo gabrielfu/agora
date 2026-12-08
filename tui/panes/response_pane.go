@@ -39,6 +39,10 @@ type ResponsePaneModel struct {
 	viewport     viewport.Model
 	table        selectableTable
 	historyTable selectableTable
+
+	historyListLines   int
+	historyHeaderLines int
+	historyBodyLines   int
 }
 
 func NewResponsePaneModel(rctx *states.RequestContext) ResponsePaneModel {
@@ -69,8 +73,7 @@ func (m *ResponsePaneModel) SetWidth(width int) {
 func (m *ResponsePaneModel) SetHeight(height int) {
 	m.height = height
 	m.table.SetHeight(height - 2)
-	m.historyTable.SetHeight(height - 2)
-	m.viewport.SetHeight(height - 3)
+	m.layout()
 }
 
 func (m *ResponsePaneModel) SetBorderColor(color string) {
@@ -170,7 +173,7 @@ func (m ResponsePaneModel) generateStyle() lipgloss.Style {
 			footer = append(footer, fmt.Sprintf("%3.f%%", m.viewport.ScrollPercent()*100))
 		}
 	case responseHistoryTab:
-		footer = append(footer, tableFooter(&m.historyTable))
+		footer = append(footer, "enter: body", tableFooter(&m.historyTable))
 	default:
 		footer = append(footer, tableFooter(&m.table))
 	}
@@ -258,6 +261,11 @@ func (m *ResponsePaneModel) Update(msg tea.Msg) tea.Cmd {
 		case "]", "tab":
 			m.switchTab(1)
 			return nil
+		case "enter":
+			if m.tab == responseHistoryTab && len(m.rctx.History()) > 0 {
+				m.tab = responseBodyTab
+				return nil
+			}
 		}
 	}
 	return m.updateVisible(msg)
@@ -307,9 +315,16 @@ func responseTabLabels() []string {
 	return []string{"Headers", "Body", "History"}
 }
 
+// ShowingHistory reports whether the history list is the visible tab.
+func (m *ResponsePaneModel) ShowingHistory() bool {
+	return m.tab == responseHistoryTab
+}
+
 // Click handles a left click. x and y are inside the pane border.
 // y 0 is the tab line. The status line sits above the rows.
+
 func (m *ResponsePaneModel) Click(x, y int) {
+	m.layout()
 	if y == 0 {
 		tab := tabIndex(responseTabLabels(), x)
 		if tab < 0 || responsePaneTab(tab) == m.tab {
@@ -322,8 +337,12 @@ func (m *ResponsePaneModel) Click(x, y int) {
 		return
 	}
 	if m.tab == responseHistoryTab {
+		line := y - 3
+		if line < 0 || line >= m.historyListLines {
+			return
+		}
 		n := len(m.rctx.History())
-		index := visibleTableRow(m.historyTable, y-3)
+		index := visibleTableRow(m.historyTable, line)
 		if index < 0 || index >= n {
 			return
 		}
@@ -347,6 +366,7 @@ func (m *ResponsePaneModel) Scroll(delta int) {
 	if delta == 0 {
 		return
 	}
+	m.layout()
 	switch m.tab {
 	case responseBodyTab:
 		if delta < 0 {
@@ -370,7 +390,8 @@ func (m *ResponsePaneModel) Scroll(delta int) {
 	}
 }
 
-func (m ResponsePaneModel) View() string {
+func (m *ResponsePaneModel) View() string {
+	m.layout()
 	text := m.renderTabBar()
 	text += m.renderStatusDuration()
 	switch m.tab {
@@ -379,9 +400,140 @@ func (m ResponsePaneModel) View() string {
 	case responseBodyTab:
 		text += m.viewport.View()
 	case responseHistoryTab:
-		text += m.historyTable.View()
+		text += m.renderHistory()
 	}
 	return styles.RenderIn(m.generateStyle(), text)
+}
+
+// layout sizes the history list and the selected attempt under it.
+// Headers and Body keep the full pane.
+func (m *ResponsePaneModel) layout() {
+	if m.height <= 0 {
+		return
+	}
+	if m.tab != responseHistoryTab {
+		m.historyListLines = 0
+		m.historyHeaderLines = 0
+		m.historyBodyLines = 0
+		m.historyTable.SetHeight(m.height - 2)
+		m.viewport.SetHeight(max(m.height-3, 0))
+		return
+	}
+	rows := len(m.rctx.History())
+	headers := 0
+	if resp := m.rctx.Response(); resp != nil {
+		headers = len(resp.Headers)
+	}
+	listLines, headerLines, bodyLines := historySplit(m.height, rows, headers)
+	m.historyListLines = listLines
+	m.historyHeaderLines = headerLines
+	m.historyBodyLines = bodyLines
+	if listLines < 1 {
+		listLines = 1
+	}
+	m.historyTable.SetHeight(listLines + 1)
+	m.viewport.SetHeight(max(bodyLines, 1))
+}
+
+func (m ResponsePaneModel) renderHistory() string {
+	parts := make([]string, 0, 4)
+	if list := m.historyTable.View(); list != "" {
+		parts = append(parts, list)
+	}
+	if m.historyHeaderLines > 0 || m.historyBodyLines > 0 {
+		parts = append(parts, m.detailRule())
+	}
+	if preview := m.renderHeaderPreview(); preview != "" {
+		parts = append(parts, preview)
+	}
+	if m.historyBodyLines > 0 {
+		if body := m.viewport.View(); body != "" {
+			parts = append(parts, body)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func (m ResponsePaneModel) detailRule() string {
+	const label = " response "
+	width := m.width
+	if width <= len(label) {
+		return label
+	}
+	side := (width - len(label)) / 2
+	line := strings.Repeat(lipgloss.RoundedBorder().Bottom, side) + label + strings.Repeat(lipgloss.RoundedBorder().Bottom, width-side-len(label))
+	if m.borderColor == "" {
+		return line
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(m.borderColor)).Render(line)
+}
+
+func (m ResponsePaneModel) renderHeaderPreview() string {
+	resp := m.rctx.Response()
+	lines := m.historyHeaderLines
+	if resp == nil || lines <= 0 || len(resp.Headers) == 0 {
+		return ""
+	}
+	show := lines
+	ellipsis := false
+	if len(resp.Headers) > lines && lines > 1 {
+		show = lines - 1
+		ellipsis = true
+	}
+	limit := m.width
+	if limit < 1 {
+		limit = 1
+	}
+	out := make([]string, 0, lines)
+	for i := 0; i < show && i < len(resp.Headers); i++ {
+		line := resp.Headers[i].Key + ": " + resp.Headers[i].Value
+		out = append(out, ansi.Truncate(line, limit, "…"))
+	}
+	if ellipsis {
+		out = append(out, "…")
+	}
+	return strings.Join(out, "\n")
+}
+
+// historySplit divides the response pane while History is open.
+// height is the pane content height. The result leaves room for the tab
+// bar, the status line, and a rule above the selected attempt.
+func historySplit(height, rows, headers int) (listLines, headerLines, bodyLines int) {
+	available := height - 4
+	if available < 1 {
+		if rows > 0 {
+			return 1, 0, 0
+		}
+		return 0, 0, 0
+	}
+	if rows == 0 {
+		return 0, 0, 0
+	}
+	listCap := available / 2
+	if listCap < 1 {
+		listCap = 1
+	}
+	listLines = rows
+	if listLines > listCap {
+		listLines = listCap
+	}
+	rest := available - listLines
+	if rest < 1 || headers <= 0 {
+		bodyLines = max(rest, 0)
+		return listLines, 0, bodyLines
+	}
+	headerLines = headers
+	if headerLines > 4 {
+		headerLines = 4
+	}
+	if headerLines >= rest {
+		headerLines = rest - 1
+	}
+	if headerLines < 0 {
+		headerLines = 0
+	}
+	bodyLines = rest - headerLines
+	return listLines, headerLines, bodyLines
 }
 
 func makeHistoryColumns(width int) []column {

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/gabrielfu/agora/internal"
 	"github.com/gabrielfu/agora/tui/states"
 )
@@ -101,13 +102,47 @@ func TestHistoryTabShowsOlderAttempt(t *testing.T) {
 		t.Fatal("older attempt was not selected")
 	}
 	view = pane.View()
-	if !strings.Contains(view, "2/2") {
-		t.Fatalf("position missing in %q", view)
+	if !strings.Contains(view, "2/2") || !strings.Contains(view, "older-body") || !strings.Contains(view, "response") {
+		t.Fatalf("selected attempt missing from history view %q", view)
 	}
 	pane.tab = responseBodyTab
 	pane.Refresh()
 	if !strings.Contains(pane.View(), "older-body") || !strings.Contains(pane.View(), "2/2") {
 		t.Fatal("body tab lost the older attempt")
+	}
+}
+
+func TestHistorySelectionShowsHeadersAndEnterOpensBody(t *testing.T) {
+	rctx := states.NewRequestContext()
+	pane := NewResponsePaneModel(rctx)
+	pane.SetWidth(60)
+	pane.SetHeight(20)
+	rctx.SetRequest(internal.NewRequest("GET", "http://example.com"))
+	rctx.Record(internal.HistoryEntry{
+		ID:         "chosen",
+		At:         time.Now(),
+		StatusCode: 200,
+		Headers: internal.KVPairs{
+			{Key: "Content-Type", Value: "application/json"},
+			{Key: "X-Request-Id", Value: "abc"},
+		},
+		Body: []byte(`{"ok":true}`),
+	})
+	pane.tab = responseHistoryTab
+	pane.Refresh()
+	view := pane.View()
+	if !strings.Contains(view, "Content-Type: application/json") || !strings.Contains(view, "X-Request-Id: abc") {
+		t.Fatalf("headers missing from %q", view)
+	}
+	if !strings.Contains(view, "ok") || !strings.Contains(view, "response") {
+		t.Fatalf("body missing from %q", view)
+	}
+	pane.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if pane.tab != responseBodyTab {
+		t.Fatalf("tab %d", pane.tab)
+	}
+	if !strings.Contains(pane.View(), "ok") {
+		t.Fatal("enter did not open the body")
 	}
 }
 

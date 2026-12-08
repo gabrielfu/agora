@@ -370,8 +370,11 @@ func TestResponsePaneShowsHistoryFromTheModel(t *testing.T) {
 	model.Update(key("]"))
 	model.Update(key("j"))
 	view := viewContent(model)
-	if !strings.Contains(view, "2/2") || !strings.Contains(view, "03-04 05:06") {
+	if !strings.Contains(view, "2/2") || !strings.Contains(view, "03-04 05:06") || !strings.Contains(view, "older-body") {
 		t.Fatalf("history view %q", view)
+	}
+	if !strings.Contains(model.navigation.View(), "Open body: <enter>") {
+		t.Fatalf("hints %q", model.navigation.View())
 	}
 	model.Update(key("["))
 	view = viewContent(model)

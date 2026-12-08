@@ -46,7 +46,7 @@ func hintsFor(focus views.View) []keyHint {
 	case views.RequestPaneView:
 		return requestPaneHints()
 	case views.ResponsePaneView:
-		return responsePaneHints()
+		return responsePaneHints(false)
 	case views.SelectMethodDialogView:
 		return selectMethodDialogHints()
 	case views.TextInputDialogView:
@@ -98,8 +98,16 @@ func requestPaneHints() []keyHint {
 	}
 }
 
-func responsePaneHints() []keyHint {
+func responsePaneHints(history bool) []keyHint {
+	if history {
+		return []keyHint{
+			{label: "Open body", key: "<enter>"},
+			{label: "Headers", key: "<]>"},
+			{label: "Back", key: "<esc>"},
+		}
+	}
 	return []keyHint{
+		{label: "History", key: "<]>"},
 		{label: "Back", key: "<esc>"},
 	}
 }

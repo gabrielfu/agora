@@ -244,6 +244,14 @@ func (m *RootModel) setFocus(v views.View) {
 		m.responsePane.Focus()
 	}
 	m.navigation.SetFocus(v)
+	m.refreshResponseHints()
+}
+
+func (m *RootModel) refreshResponseHints() {
+	if m.focus != views.ResponsePaneView {
+		return
+	}
+	m.navigation.SetContent(renderKeyHints(responsePaneHints(m.responsePane.ShowingHistory())))
 }
 
 func (m *RootModel) updatePanes(msg tea.Msg) tea.Cmd {
@@ -328,6 +336,7 @@ func (m *RootModel) updateFocusedPane(msg tea.Msg) tea.Cmd {
 
 func (m *RootModel) finish(cmds ...tea.Cmd) (tea.Model, tea.Cmd) {
 	m.responsePane.Refresh()
+	m.refreshResponseHints()
 	return m, tea.Batch(cmds...)
 }
 
