@@ -145,7 +145,7 @@ func (m *RequestPaneModel) SetBorderColor(color string) {
 }
 
 func (m RequestPaneModel) renderTabBar() string {
-	tabs := []string{"Params", "Headers", "Body"}
+	tabs := requestTabLabels()
 	tabs[m.tab] = focusedStyle.Render(tabs[m.tab])
 	separator := strings.Repeat(lipgloss.RoundedBorder().Bottom, m.width)
 	separator = lipgloss.NewStyle().Foreground(lipgloss.Color(m.borderColor)).Render(separator)
@@ -359,6 +359,59 @@ func (m *RequestPaneModel) Blur() {
 
 func (m *RequestPaneModel) Focus() {
 	m.table.SetStyles(tableStyles())
+}
+
+func requestTabLabels() []string {
+	return []string{"Params", "Headers", "Body"}
+}
+
+// Click handles a left click. x and y are inside the pane border.
+// y 0 is the tab line. Data rows start two lines below that.
+func (m *RequestPaneModel) Click(x, y int) {
+	if y == 0 {
+		tab := tabIndex(requestTabLabels(), x)
+		if tab < 0 || requestPaneTab(tab) == m.tab {
+			return
+		}
+		m.tab = requestPaneTab(tab)
+		m.Refresh()
+		return
+	}
+	if y < 2 || m.tab == requestBodyTab || m.rctx.Empty() {
+		return
+	}
+	var n int
+	switch m.tab {
+	case requestParamsTab:
+		n = len(m.rctx.Request().Params)
+	case requestHeadersTab:
+		n = len(m.rctx.Request().Headers)
+	}
+	index := visibleTableRow(m.table, y-2)
+	if index < 0 || index >= n {
+		return
+	}
+	m.table.SetCursor(index)
+}
+
+// Scroll moves the body or the active table by delta lines.
+func (m *RequestPaneModel) Scroll(delta int) {
+	if delta == 0 {
+		return
+	}
+	if m.tab == requestBodyTab {
+		if delta < 0 {
+			m.viewport.LineUp(-delta)
+		} else {
+			m.viewport.LineDown(delta)
+		}
+		return
+	}
+	if delta < 0 {
+		m.table.MoveUp(-delta)
+	} else {
+		m.table.MoveDown(delta)
+	}
 }
 
 func (m RequestPaneModel) View() string {
