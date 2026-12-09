@@ -1,3 +1,5 @@
+.PHONY: dry-release release test test-cov lint gc ci
+
 dry-release:
 	goreleaser release --snapshot --clean
 
@@ -11,3 +13,11 @@ test:
 
 test-cov:
 	go test ./... -coverprofile=coverage.out
+
+lint:
+	golangci-lint run ./...
+
+gc:
+	bash scripts/gc/run.sh
+
+ci: lint test
