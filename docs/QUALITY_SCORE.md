@@ -4,7 +4,7 @@ Subjective grades to track gaps. Update when a domain meaningfully improves or r
 
 | Domain | Grade | Notes |
 | --- | --- | --- |
-| Workspace / persistence | B | Solid workspace model; legacy migration paths add complexity |
+| Workspace / persistence | B | Solid workspace model |
 | HTTP client | B | JSON body focus; timeout/env features still roadmap |
 | Auth helpers | B | API key / basic / bearer + legacy scalar |
 | TUI UX | B | Full Bubble Tea app; environments still TODO |

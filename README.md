@@ -65,8 +65,6 @@ REFIRE_HOME=/tmp/refire-dev refire
 REFIRE_HOME=/tmp/refire-dev refire .
 ```
 
-Collections saved by an older version directly in that home directory's `collections` folder, or in a project `.refire` directory, are moved into the matching workspace the next time that workspace is opened. An empty project `.refire` directory is removed. Other files left in that directory are left in place.
-
 ### Development
 
 Go 1.26 or newer is required. From the repository root, build a binary next to the source and run that file. This uses the code in your checkout, not a binary installed with `go install`.
