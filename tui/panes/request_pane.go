@@ -254,9 +254,6 @@ type authRow struct {
 
 func authRows(auth internal.Auth) []authRow {
 	rows := []authRow{{id: "type", label: "Type", value: auth.KindLabel()}}
-	if auth.Type == internal.AuthNone && auth.Legacy != "" {
-		return append(rows, authRow{id: "legacy", label: "Authorization", value: auth.Legacy})
-	}
 	switch auth.Type {
 	case internal.AuthAPIKey:
 		rows = append(rows,

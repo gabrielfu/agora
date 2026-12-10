@@ -6,7 +6,7 @@ Subjective grades to track gaps. Update when a domain meaningfully improves or r
 | --- | --- | --- |
 | Workspace / persistence | B | Solid workspace model |
 | HTTP client | B | JSON body focus; timeout/env features still roadmap |
-| Auth helpers | B | API key / basic / bearer + legacy scalar |
+| Auth helpers | B | API key, basic, and bearer |
 | TUI UX | B | Full Bubble Tea app; environments still TODO |
 | Test coverage | B | Package tests present; architecture ratchet added |
 | Agent harness | B | Map + docs + mechanical layer checks (this harness) |

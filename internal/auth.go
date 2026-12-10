@@ -9,10 +9,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var errAuthShape = errors.New("request auth must be a string or a mapping")
+var errAuthShape = errors.New("request auth must be a mapping")
 
 // Kinds of credential a request can send.
-// An empty kind sends nothing, unless Legacy is set.
+// An empty kind sends nothing.
 const (
 	AuthNone   = ""
 	AuthAPIKey = "apikey"
@@ -27,8 +27,6 @@ const (
 )
 
 // Auth is the credential stored on a request.
-// Legacy is the raw Authorization value from an older request file.
-// It is sent until a kind is chosen.
 type Auth struct {
 	Type     string `yaml:"type,omitempty"`
 	Key      string `yaml:"key,omitempty"`
@@ -37,25 +35,15 @@ type Auth struct {
 	Username string `yaml:"username,omitempty"`
 	Password string `yaml:"password,omitempty"`
 	Token    string `yaml:"token,omitempty"`
-	Legacy   string `yaml:"-"`
 }
 
 func (a Auth) String() string {
-	if a.Type == AuthNone && a.Legacy != "" {
-		return a.Legacy
-	}
-	if a.Type == AuthNone {
-		return AuthNone
-	}
 	return a.Type
 }
 
-// MarshalYAML writes a legacy Authorization string as a scalar.
-// A chosen kind is written as a mapping. An empty auth is omitted by the request field.
+// MarshalYAML writes the chosen kind as a mapping.
+// An empty auth is omitted by the request field.
 func (a Auth) MarshalYAML() (any, error) {
-	if a.Type == AuthNone && a.Legacy != "" {
-		return a.Legacy, nil
-	}
 	type document struct {
 		Type     string `yaml:"type,omitempty"`
 		Key      string `yaml:"key,omitempty"`
@@ -92,11 +80,6 @@ func decodeAuthNode(node *yaml.Node) (Auth, error) {
 		return Auth{}, nil
 	}
 	switch node.Kind {
-	case yaml.ScalarNode:
-		if node.Value == "" {
-			return Auth{}, nil
-		}
-		return Auth{Legacy: node.Value}, nil
 	case yaml.MappingNode:
 		var auth Auth
 		if err := node.Decode(&auth); err != nil {
@@ -113,7 +96,7 @@ func decodeAuthNode(node *yaml.Node) (Auth, error) {
 // SetKind selects a kind and drops fields that belong to another kind.
 // Choosing the kind that is already selected keeps its fields.
 func (a *Auth) SetKind(kind string) {
-	if a.Legacy == "" && a.Type == kind {
+	if a.Type == kind {
 		if kind == AuthAPIKey && a.In == "" {
 			a.In = AuthInHeader
 		}
@@ -127,7 +110,6 @@ func (a *Auth) SetKind(kind string) {
 }
 
 // SetField replaces one value. The kind stays as it is.
-// Setting the legacy Authorization value clears any chosen kind.
 func (a *Auth) SetField(id, value string) {
 	switch id {
 	case "key":
@@ -140,8 +122,6 @@ func (a *Auth) SetField(id, value string) {
 		a.Password = value
 	case "token":
 		a.Token = value
-	case "legacy":
-		*a = Auth{Legacy: value}
 	}
 }
 
@@ -163,16 +143,11 @@ func (a *Auth) Clear(id string) {
 		a.Password = ""
 	case "token":
 		a.Token = ""
-	case "legacy":
-		a.Legacy = ""
 	}
 }
 
 // KindLabel is the name shown for the current kind.
 func (a Auth) KindLabel() string {
-	if a.Type == AuthNone && a.Legacy != "" {
-		return "Authorization"
-	}
 	switch a.Type {
 	case AuthAPIKey:
 		return "API key"
@@ -225,7 +200,7 @@ func AuthInFromLabel(label string) string {
 
 // apply sets the credential on the outgoing request.
 // The stored URL, params, and headers are left unchanged.
-// No auth adds nothing. Bearer, Basic, and a legacy string set Authorization.
+// No auth adds nothing. Bearer and Basic set Authorization.
 // An API key sets its header, or replaces that query key.
 // An API key with an empty name adds nothing.
 func (a Auth) apply(header http.Header, query url.Values) {
@@ -244,9 +219,5 @@ func (a Auth) apply(header http.Header, query url.Values) {
 			return
 		}
 		header.Set(a.Key, a.Value)
-	default:
-		if a.Legacy != "" {
-			header.Set("Authorization", a.Legacy)
-		}
 	}
 }
