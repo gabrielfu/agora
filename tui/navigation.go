@@ -44,7 +44,7 @@ func hintsFor(focus views.View) []keyHint {
 	case views.UrlPaneView:
 		return urlPaneHints()
 	case views.RequestPaneView:
-		return requestPaneHints(false)
+		return requestPaneHints("")
 	case views.ResponsePaneView:
 		return responsePaneHints(false)
 	case views.SelectMethodDialogView:
@@ -88,21 +88,40 @@ func urlPaneHints() []keyHint {
 	}
 }
 
-func requestPaneHints(auth bool) []keyHint {
-	if auth {
+func requestPaneHints(kind string) []keyHint {
+	switch kind {
+	case "auth":
 		return []keyHint{
 			{label: "Execute", key: "x"},
 			{label: "Edit", key: "<enter>"},
 			{label: "Clear", key: "d"},
 			{label: "Back", key: "<esc>"},
 		}
-	}
-	return []keyHint{
-		{label: "Execute", key: "x"},
-		{label: "Edit", key: "<enter>"},
-		{label: "New", key: "n"},
-		{label: "Delete", key: "d"},
-		{label: "Back", key: "<esc>"},
+	case "body":
+		return []keyHint{
+			{label: "Execute", key: "x"},
+			{label: "Type", key: "t"},
+			{label: "Edit", key: "<enter>"},
+			{label: "Clear", key: "d"},
+			{label: "Back", key: "<esc>"},
+		}
+	case "form":
+		return []keyHint{
+			{label: "Execute", key: "x"},
+			{label: "Type", key: "t"},
+			{label: "Edit", key: "<enter>"},
+			{label: "New", key: "n"},
+			{label: "Delete", key: "d"},
+			{label: "Back", key: "<esc>"},
+		}
+	default:
+		return []keyHint{
+			{label: "Execute", key: "x"},
+			{label: "Edit", key: "<enter>"},
+			{label: "New", key: "n"},
+			{label: "Delete", key: "d"},
+			{label: "Back", key: "<esc>"},
+		}
 	}
 }
 

@@ -79,8 +79,11 @@ func TestRequestYAMLBodyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Body != req.Body {
-		t.Fatalf("body %q", loaded.Body)
+	if loaded.Body != req.Body || loaded.EffectiveBodyType() != BodyJSON {
+		t.Fatalf("body %q type %q", loaded.Body, loaded.BodyType)
+	}
+	if strings.Contains(text, "body_type") || strings.Contains(text, "form:") {
+		t.Fatalf("json request stored a body kind:\n%s", text)
 	}
 }
 
@@ -96,6 +99,66 @@ func TestRequestYAMLBodyRejectsByteList(t *testing.T) {
 	}
 	if _, err := store.GetRequest("bytebody"); err == nil {
 		t.Fatal("expected a byte list body to be rejected")
+	}
+}
+
+func TestBodyTypeYAMLRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewRequestFileStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := NewRequest(httpMethod(), "http://example.com").
+		WithBody("hello\n").
+		WithBodyType(BodyText).
+		WithFormPair("a", "1")
+	if err := store.CreateRequest(*req); err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(filepath.Join(dir, req.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), "body_type: text") || !strings.Contains(string(text), "hello") {
+		t.Fatalf("file:\n%s", text)
+	}
+	loaded, err := store.GetRequest(req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Body != "hello\n" || loaded.BodyType != BodyText || len(loaded.Form) != 1 || loaded.Form[0].Value != "1" {
+		t.Fatalf("%+v", loaded)
+	}
+	loaded.SetBodyType(BodyJSON)
+	if err := store.UpdateRequest(loaded); err != nil {
+		t.Fatal(err)
+	}
+	again, err := os.ReadFile(filepath.Join(dir, req.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(again), "body_type") || !strings.Contains(string(again), "key: a") || !strings.Contains(string(again), "hello") {
+		t.Fatalf("json save:\n%s", again)
+	}
+
+	explicit := "id: explicitjson\nmethod: POST\nurl: http://example.com\nbody: \"{}\"\nbody_type: json\n"
+	if err := os.WriteFile(filepath.Join(dir, "explicitjson"), []byte(explicit), 0644); err != nil {
+		t.Fatal(err)
+	}
+	asJSON, err := store.GetRequest("explicitjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asJSON.BodyType != "" || asJSON.EffectiveBodyType() != BodyJSON {
+		t.Fatalf("type %q", asJSON.BodyType)
+	}
+
+	unknown := "id: badtype\nmethod: POST\nurl: http://example.com\nbody_type: graphql\n"
+	if err := os.WriteFile(filepath.Join(dir, "badtype"), []byte(unknown), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetRequest("badtype"); err == nil {
+		t.Fatal("expected unknown body type error")
 	}
 }
 

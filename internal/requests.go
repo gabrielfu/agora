@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -61,28 +62,40 @@ func (kvs KVPairs) Remove(key, value string) KVPairs {
 	return newKvs
 }
 
+// Body kinds a request can send. An empty kind is JSON.
+const (
+	BodyJSON = "json"
+	BodyText = "text"
+	BodyXML  = "xml"
+	BodyForm = "form"
+)
+
 type Request struct {
-	ID      string  `yaml:"id"`
-	Name    string  `yaml:"name"`
-	Method  string  `yaml:"method"`
-	URL     string  `yaml:"url"`
-	Body    string  `yaml:"body"` // JSON text.
-	Params  KVPairs `yaml:"params"`
-	Headers KVPairs `yaml:"headers"`
-	Auth    Auth    `yaml:"auth,omitempty"`
+	ID       string  `yaml:"id"`
+	Name     string  `yaml:"name"`
+	Method   string  `yaml:"method"`
+	URL      string  `yaml:"url"`
+	Body     string  `yaml:"body"` // Text for JSON, text, and XML.
+	BodyType string  `yaml:"body_type,omitempty"`
+	Form     KVPairs `yaml:"form,omitempty"`
+	Params   KVPairs `yaml:"params"`
+	Headers  KVPairs `yaml:"headers"`
+	Auth     Auth    `yaml:"auth,omitempty"`
 }
 
 // UnmarshalYAML reads a string body and a mapping auth.
 func (r *Request) UnmarshalYAML(node *yaml.Node) error {
 	var aux struct {
-		ID      string    `yaml:"id"`
-		Name    string    `yaml:"name"`
-		Method  string    `yaml:"method"`
-		URL     string    `yaml:"url"`
-		Body    yaml.Node `yaml:"body"`
-		Params  KVPairs   `yaml:"params"`
-		Headers KVPairs   `yaml:"headers"`
-		Auth    yaml.Node `yaml:"auth"`
+		ID       string    `yaml:"id"`
+		Name     string    `yaml:"name"`
+		Method   string    `yaml:"method"`
+		URL      string    `yaml:"url"`
+		Body     yaml.Node `yaml:"body"`
+		BodyType string    `yaml:"body_type"`
+		Form     KVPairs   `yaml:"form"`
+		Params   KVPairs   `yaml:"params"`
+		Headers  KVPairs   `yaml:"headers"`
+		Auth     yaml.Node `yaml:"auth"`
 	}
 	if err := node.Decode(&aux); err != nil {
 		return err
@@ -91,21 +104,39 @@ func (r *Request) UnmarshalYAML(node *yaml.Node) error {
 	if err != nil {
 		return err
 	}
+	bodyType, err := normalizeBodyType(aux.BodyType)
+	if err != nil {
+		return err
+	}
 	auth, err := decodeAuthNode(&aux.Auth)
 	if err != nil {
 		return err
 	}
 	*r = Request{
-		ID:      aux.ID,
-		Name:    aux.Name,
-		Method:  aux.Method,
-		URL:     aux.URL,
-		Body:    body,
-		Params:  aux.Params,
-		Headers: aux.Headers,
-		Auth:    auth,
+		ID:       aux.ID,
+		Name:     aux.Name,
+		Method:   aux.Method,
+		URL:      aux.URL,
+		Body:     body,
+		BodyType: bodyType,
+		Form:     aux.Form,
+		Params:   aux.Params,
+		Headers:  aux.Headers,
+		Auth:     auth,
 	}
 	return nil
+}
+
+// normalizeBodyType stores JSON as an empty kind so older files stay unchanged.
+func normalizeBodyType(raw string) (string, error) {
+	switch raw {
+	case "", BodyJSON:
+		return "", nil
+	case BodyText, BodyXML, BodyForm:
+		return raw, nil
+	default:
+		return "", fmt.Errorf("unknown body type %q", raw)
+	}
 }
 
 func decodeBodyNode(node *yaml.Node) (string, error) {
@@ -133,14 +164,16 @@ func NewRequest(method, url string) *Request {
 
 func (r Request) Copy() Request {
 	return Request{
-		ID:      r.ID,
-		Name:    r.Name,
-		Method:  r.Method,
-		URL:     r.URL,
-		Body:    r.Body,
-		Params:  cloneKVPairs(r.Params),
-		Headers: cloneKVPairs(r.Headers),
-		Auth:    r.Auth,
+		ID:       r.ID,
+		Name:     r.Name,
+		Method:   r.Method,
+		URL:      r.URL,
+		Body:     r.Body,
+		BodyType: r.BodyType,
+		Form:     cloneKVPairs(r.Form),
+		Params:   cloneKVPairs(r.Params),
+		Headers:  cloneKVPairs(r.Headers),
+		Auth:     r.Auth,
 	}
 }
 
@@ -158,6 +191,79 @@ func (r *Request) WithName(name string) *Request {
 func (r *Request) WithBody(body string) *Request {
 	r.Body = body
 	return r
+}
+
+// EffectiveBodyType reports the kind that will be sent. An empty kind is JSON.
+func (r Request) EffectiveBodyType() string {
+	switch r.BodyType {
+	case BodyText, BodyXML, BodyForm:
+		return r.BodyType
+	default:
+		return BodyJSON
+	}
+}
+
+// SetBodyType stores t. JSON and unknown values clear the kind.
+func (r *Request) SetBodyType(t string) {
+	switch t {
+	case BodyText, BodyXML, BodyForm:
+		r.BodyType = t
+	default:
+		r.BodyType = ""
+	}
+}
+
+func (r *Request) WithBodyType(t string) *Request {
+	r.SetBodyType(t)
+	return r
+}
+
+// BodyTypeLabel is the name shown for the kind that will be sent.
+func (r Request) BodyTypeLabel() string {
+	switch r.EffectiveBodyType() {
+	case BodyText:
+		return "Text"
+	case BodyXML:
+		return "XML"
+	case BodyForm:
+		return "Form"
+	default:
+		return "JSON"
+	}
+}
+
+// BodyTypeFromLabel maps a chooser entry to a stored kind. JSON is empty.
+func BodyTypeFromLabel(label string) string {
+	switch label {
+	case "Text":
+		return BodyText
+	case "XML":
+		return BodyXML
+	case "Form":
+		return BodyForm
+	default:
+		return ""
+	}
+}
+
+func (r *Request) WithFormPair(key, value string) *Request {
+	r.Form = append(r.Form, KVPair{Key: key, Value: value})
+	return r
+}
+
+func (r *Request) UpdateForm(index int, key, value string) {
+	if index < 0 || index >= len(r.Form) {
+		return
+	}
+	r.Form[index].Key = key
+	r.Form[index].Value = value
+}
+
+func (r *Request) RemoveFormI(index int) {
+	if index < 0 || index >= len(r.Form) {
+		return
+	}
+	r.Form = append(r.Form[:index], r.Form[index+1:]...)
 }
 
 func (r *Request) WithParam(key, value string) *Request {
@@ -187,8 +293,8 @@ func (r *Request) WithAuth(auth Auth) *Request {
 
 func (r Request) String() string {
 	return fmt.Sprintf(
-		"Request(ID=%s, Name=%s, Method=%s, URL=%s, Body=%s, Params=%v, Headers=%v, Auth=%s)",
-		r.ID, r.Name, r.Method, r.URL, r.Body, r.Params, r.Headers, r.Auth,
+		"Request(ID=%s, Name=%s, Method=%s, URL=%s, BodyType=%s, Body=%s, Form=%v, Params=%v, Headers=%v, Auth=%s)",
+		r.ID, r.Name, r.Method, r.URL, r.EffectiveBodyType(), r.Body, r.Form, r.Params, r.Headers, r.Auth,
 	)
 }
 
@@ -235,11 +341,59 @@ func compactJSON(s string) (string, error) {
 // Execute sends the request and reads the response body.
 // A non-2xx status is returned as a response, not an error.
 // Query pairs in the URL and in Params are both sent. The stored URL and
-// Params are left unchanged. An empty body sends no body. A non-empty body
-// must be JSON and is sent compacted. Auth is applied to the outgoing
-// request and does not change the stored URL, params, or headers.
+// Params are left unchanged. JSON is sent compacted, and a blank JSON body
+// sends nothing. Text and XML are sent as stored, including spaces. Form
+// pairs are sent in listed order. A Content-Type already stored on the
+// request is kept. Auth is applied to the outgoing request and does not
+// change the stored URL, params, headers, or body.
 func (r *Request) Execute(ctx context.Context) (*Response, error) {
 	return r.execute(ctx, defaultHTTPClient)
+}
+
+// requestBody is the payload and the Content-Type to use when the request
+// has none. A nil reader sends no body.
+func (r *Request) requestBody() (io.Reader, string, error) {
+	switch r.EffectiveBodyType() {
+	case BodyText:
+		if r.Body == "" {
+			return nil, "", nil
+		}
+		return strings.NewReader(r.Body), "text/plain; charset=utf-8", nil
+	case BodyXML:
+		if r.Body == "" {
+			return nil, "", nil
+		}
+		return strings.NewReader(r.Body), "application/xml", nil
+	case BodyForm:
+		if len(r.Form) == 0 {
+			return nil, "", nil
+		}
+		return strings.NewReader(encodeForm(r.Form)), "application/x-www-form-urlencoded", nil
+	default:
+		if strings.TrimSpace(r.Body) == "" {
+			return nil, "", nil
+		}
+		compact, err := compactJSON(r.Body)
+		if err != nil {
+			return nil, "", err
+		}
+		return strings.NewReader(compact), "application/json", nil
+	}
+}
+
+// encodeForm writes pairs in listed order. Spaces are plus signs, and
+// duplicate keys are kept.
+func encodeForm(pairs KVPairs) string {
+	var b strings.Builder
+	for i, kv := range pairs {
+		if i > 0 {
+			b.WriteByte('&')
+		}
+		b.WriteString(url.QueryEscape(kv.Key))
+		b.WriteByte('=')
+		b.WriteString(url.QueryEscape(kv.Value))
+	}
+	return b.String()
 }
 
 func (r *Request) execute(ctx context.Context, client *http.Client) (*Response, error) {
@@ -250,13 +404,9 @@ func (r *Request) execute(ctx context.Context, client *http.Client) (*Response, 
 		client = defaultHTTPClient
 	}
 
-	var body io.Reader
-	if strings.TrimSpace(r.Body) != "" {
-		compact, err := compactJSON(r.Body)
-		if err != nil {
-			return nil, err
-		}
-		body = strings.NewReader(compact)
+	body, contentType, err := r.requestBody()
+	if err != nil {
+		return nil, err
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, r.Method, r.URL, body)
@@ -272,8 +422,8 @@ func (r *Request) execute(ctx context.Context, client *http.Client) (*Response, 
 	for _, kv := range r.Headers {
 		httpReq.Header.Add(kv.Key, kv.Value)
 	}
-	if body != nil && httpReq.Header.Get("Content-Type") == "" {
-		httpReq.Header.Set("Content-Type", "application/json")
+	if contentType != "" && httpReq.Header.Get("Content-Type") == "" {
+		httpReq.Header.Set("Content-Type", contentType)
 	}
 	r.Auth.apply(httpReq.Header, query)
 	httpReq.URL.RawQuery = query.Encode()

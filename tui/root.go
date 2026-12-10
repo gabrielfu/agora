@@ -259,7 +259,7 @@ func (m *RootModel) refreshRequestHints() {
 	if m.focus != views.RequestPaneView {
 		return
 	}
-	m.navigation.SetContent(renderKeyHints(requestPaneHints(m.requestPane.ShowingAuth())))
+	m.navigation.SetContent(renderKeyHints(requestPaneHints(m.requestPane.HintKind())))
 }
 
 func (m *RootModel) updatePanes(msg tea.Msg) tea.Cmd {

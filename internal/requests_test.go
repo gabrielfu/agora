@@ -128,6 +128,132 @@ func TestExecuteKeepsExplicitContentType(t *testing.T) {
 	}
 }
 
+func TestExecuteTextAndXMLBodies(t *testing.T) {
+	tests := []struct {
+		name, kind, body, contentType string
+	}{
+		{name: "text", kind: BodyText, body: "  hello\n", contentType: "text/plain; charset=utf-8"},
+		{name: "xml", kind: BodyXML, body: "<a></a>", contentType: "application/xml"},
+		{name: "text that is not json", kind: BodyText, body: "not json", contentType: "text/plain; charset=utf-8"},
+		{name: "spaces", kind: BodyText, body: " \n\t", contentType: "text/plain; charset=utf-8"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var got, contentType string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, _ := io.ReadAll(r.Body)
+				got = string(data)
+				contentType = r.Header.Get("Content-Type")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+			req := NewRequest(http.MethodPost, server.URL).
+				WithBody(test.body).
+				WithBodyType(test.kind).
+				WithFormPair("kept", "1")
+			if _, err := req.Execute(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got != test.body {
+				t.Fatalf("body %q", got)
+			}
+			if contentType != test.contentType {
+				t.Fatalf("content type %s", contentType)
+			}
+			if req.Body != test.body || len(req.Form) != 1 {
+				t.Fatalf("stored body %q form %+v", req.Body, req.Form)
+			}
+		})
+	}
+}
+
+func TestExecuteTextKeepsExplicitContentType(t *testing.T) {
+	var contentType string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		contentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	req := NewRequest(http.MethodPost, server.URL).
+		WithBody("hello").
+		WithBodyType(BodyText).
+		WithHeader("Content-Type", "text/csv")
+	if _, err := req.Execute(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if contentType != "text/csv" {
+		t.Fatalf("content type %s", contentType)
+	}
+}
+
+func TestExecuteEmptyTextSendsNothing(t *testing.T) {
+	var gotLen int
+	var contentType string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		gotLen = len(data)
+		contentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	req := NewRequest(http.MethodPost, server.URL).WithBody("").WithBodyType(BodyXML)
+	if _, err := req.Execute(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if gotLen != 0 || contentType != "" {
+		t.Fatalf("len %d content type %q", gotLen, contentType)
+	}
+}
+
+func TestExecuteFormBody(t *testing.T) {
+	var got, contentType string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		got = string(data)
+		contentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	req := NewRequest(http.MethodPost, server.URL).
+		WithBody("kept text").
+		WithBodyType(BodyForm).
+		WithFormPair("b", "1").
+		WithFormPair("a", "2").
+		WithFormPair("b", "3 x").
+		WithFormPair("", "")
+	if _, err := req.Execute(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got != "b=1&a=2&b=3+x&=" {
+		t.Fatalf("body %q", got)
+	}
+	if contentType != "application/x-www-form-urlencoded" {
+		t.Fatalf("content type %s", contentType)
+	}
+	if req.Body != "kept text" {
+		t.Fatalf("stored text %q", req.Body)
+	}
+}
+
+func TestExecuteEmptyFormSendsNothing(t *testing.T) {
+	var gotLen int
+	var contentType string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		gotLen = len(data)
+		contentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	req := NewRequest(http.MethodPost, server.URL).WithBody("unused").WithBodyType(BodyForm)
+	if _, err := req.Execute(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if gotLen != 0 || contentType != "" {
+		t.Fatalf("len %d content type %q", gotLen, contentType)
+	}
+}
+
 func TestExecuteRejectsInvalidJSON(t *testing.T) {
 	called := false
 	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -211,12 +337,15 @@ func TestCopyDoesNotShareParamsOrHeaders(t *testing.T) {
 		WithParam("a", "1").
 		WithHeader("Accept", "application/json").
 		WithBody(`{"a":1}`).
+		WithFormPair("a", "1").
 		WithAuth(Auth{Type: AuthBearer, Token: "secret"})
 	copied := req.Copy()
 	copied.UpdateParam(0, "b", "2")
 	copied.UpdateHeader(0, "Accept", "text/plain")
 	copied.Body = "changed"
 	copied.Auth.Token = "other"
+	copied.Form[0].Value = "9"
+	copied.SetBodyType(BodyText)
 	if req.Params[0].Key != "a" || req.Params[0].Value != "1" {
 		t.Fatalf("params changed: %+v", req.Params)
 	}
@@ -228,6 +357,9 @@ func TestCopyDoesNotShareParamsOrHeaders(t *testing.T) {
 	}
 	if req.Auth.Token != "secret" {
 		t.Fatalf("auth changed: %+v", req.Auth)
+	}
+	if req.Form[0].Value != "1" || req.EffectiveBodyType() != BodyJSON {
+		t.Fatalf("form %+v type %s", req.Form, req.BodyType)
 	}
 	if req.URL != "http://example.com" {
 		t.Fatalf("url changed: %s", req.URL)
