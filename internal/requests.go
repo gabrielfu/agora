@@ -66,13 +66,13 @@ type Request struct {
 	Name    string  `yaml:"name"`
 	Method  string  `yaml:"method"`
 	URL     string  `yaml:"url"`
-	Body    string  `yaml:"body"` // JSON text. Older files stored a list of byte values.
+	Body    string  `yaml:"body"` // JSON text.
 	Params  KVPairs `yaml:"params"`
 	Headers KVPairs `yaml:"headers"`
 	Auth    Auth    `yaml:"auth,omitempty"`
 }
 
-// UnmarshalYAML accepts a string body and the legacy list of byte integers.
+// UnmarshalYAML reads a string body and a mapping auth.
 func (r *Request) UnmarshalYAML(node *yaml.Node) error {
 	var aux struct {
 		ID      string    `yaml:"id"`
@@ -115,19 +115,6 @@ func decodeBodyNode(node *yaml.Node) (string, error) {
 	switch node.Kind {
 	case yaml.ScalarNode:
 		return node.Value, nil
-	case yaml.SequenceNode:
-		var nums []int
-		if err := node.Decode(&nums); err != nil {
-			return "", err
-		}
-		buf := make([]byte, len(nums))
-		for i, n := range nums {
-			if n < 0 || n > 255 {
-				return "", fmt.Errorf("request body byte %d out of range", n)
-			}
-			buf[i] = byte(n)
-		}
-		return string(buf), nil
 	case yaml.AliasNode:
 		return decodeBodyNode(node.Alias)
 	default:
