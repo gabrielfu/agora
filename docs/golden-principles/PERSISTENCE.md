@@ -22,7 +22,3 @@ REFIRE_HOME=/tmp/refire-dev ./refire .
 // Bad: writing collections next to the user's source tree as the main store.
 os.WriteFile(filepath.Join(project, "collections", name), data, 0o644)
 ```
-
-## Exceptions
-
-Legacy migration may *read* an old project `.refire` or home-level `collections` folder and relocate into the workspace layout (`internal/workspace.go`). Do not add new write paths outside the workspace root.
