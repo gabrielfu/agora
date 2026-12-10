@@ -60,6 +60,20 @@ var newHeaderCmdFunc dialogs.DoubleTextInputCmdFunc = func(key, value string) te
 	})
 }
 
+func updateFormCmdFunc(cursor int, key string) dialogs.TextInputCmdFunc {
+	return func(value string) tea.Cmd {
+		return messages.UpdateRequestCmd(func(r *internal.Request) {
+			r.UpdateForm(cursor, key, value)
+		})
+	}
+}
+
+var newFormCmdFunc dialogs.DoubleTextInputCmdFunc = func(key, value string) tea.Cmd {
+	return messages.UpdateRequestCmd(func(r *internal.Request) {
+		r.WithFormPair(key, value)
+	})
+}
+
 type RequestPaneModel struct {
 	width       int
 	height      int
@@ -124,8 +138,25 @@ func (m *RequestPaneModel) SetWidth(width int) {
 
 func (m *RequestPaneModel) SetHeight(height int) {
 	m.height = height
-	m.table.SetHeight(height - 1)
-	m.viewport.SetHeight(height - 2)
+	m.layoutWidgets()
+}
+
+// layoutWidgets sizes the table and the body scroller for the visible tab.
+// The body tab keeps one line for the type.
+func (m *RequestPaneModel) layoutWidgets() {
+	tableH := m.height - 1
+	viewH := m.height - 2
+	if m.tab == requestBodyTab {
+		viewH = m.height - 3
+		if m.bodyIsForm() {
+			tableH = m.height - 2
+		}
+	}
+	if viewH < 0 {
+		viewH = 0
+	}
+	m.table.SetHeight(tableH)
+	m.viewport.SetHeight(viewH)
 }
 
 func (m *RequestPaneModel) SetBorderColor(color string) {
@@ -147,9 +178,12 @@ func (m *RequestPaneModel) switchTab(direction int) {
 
 func (m RequestPaneModel) generateStyle() lipgloss.Style {
 	var footer []string
-	if m.tab == requestBodyTab && m.viewport.TotalLineCount() > 0 {
+	switch {
+	case m.bodyIsForm():
+		footer = append(footer, tableFooter(&m.table))
+	case m.tab == requestBodyTab && m.viewport.TotalLineCount() > 0:
 		footer = append(footer, fmt.Sprintf("%3.f%%", m.viewport.ScrollPercent()*100))
-	} else if m.tab == requestParamsTab || m.tab == requestHeadersTab || m.tab == requestAuthTab {
+	case m.tab == requestParamsTab || m.tab == requestHeadersTab || m.tab == requestAuthTab:
 		footer = append(footer, tableFooter(&m.table))
 	}
 	border := styles.GenerateBorder(
@@ -244,6 +278,76 @@ func (m *RequestPaneModel) handleDeleteBody() tea.Cmd {
 	return messages.UpdateRequestCmd(func(r *internal.Request) {
 		r.Body = ""
 	})
+}
+
+func (m *RequestPaneModel) handleUpdateForm() tea.Cmd {
+	cursor, key, value, err := getKeyValueFromTableCursor(&m.table)
+	if err != nil {
+		return nil
+	}
+	m.textInputDialog.SetTitle([]string{"Form"})
+	m.textInputDialog.SetCmdFunc(updateFormCmdFunc(cursor, key))
+	m.textInputDialog.SetPrompt(focusedStyle.Render(key + "="))
+	m.textInputDialog.SetValue(value)
+	m.dctx.SetDialog(&m.textInputDialog)
+	return m.textInputDialog.Focus()
+}
+
+func (m *RequestPaneModel) handleNewForm() tea.Cmd {
+	m.doubleTextInputDialog.SetCmdFunc(newFormCmdFunc)
+	m.doubleTextInputDialog.SetUpperValue("")
+	m.doubleTextInputDialog.SetLowerValue("")
+	m.dctx.SetDialog(&m.doubleTextInputDialog)
+	return m.doubleTextInputDialog.FocusUpper()
+}
+
+func (m *RequestPaneModel) handleDeleteForm() tea.Cmd {
+	cursor, _, _, err := getKeyValueFromTableCursor(&m.table)
+	if err != nil {
+		return nil
+	}
+	return messages.UpdateRequestCmd(func(r *internal.Request) {
+		r.RemoveFormI(cursor)
+	})
+}
+
+func (m *RequestPaneModel) openBodyTypeDialog() tea.Cmd {
+	options := []string{"JSON", "Text", "XML", "Form"}
+	selected := 0
+	current := m.rctx.Request().BodyTypeLabel()
+	for i, option := range options {
+		if option == current {
+			selected = i
+		}
+	}
+	m.selectListDialog.SetOptions("Type", options, selected, func(choice string) tea.Cmd {
+		return messages.UpdateRequestCmd(func(r *internal.Request) {
+			r.SetBodyType(internal.BodyTypeFromLabel(choice))
+		})
+	})
+	m.dctx.SetDialog(&m.selectListDialog)
+	return nil
+}
+
+func (m RequestPaneModel) bodyIsForm() bool {
+	return m.tab == requestBodyTab && !m.rctx.Empty() && m.rctx.Request().EffectiveBodyType() == internal.BodyForm
+}
+
+func (m RequestPaneModel) bodyTypeLine() string {
+	label := "JSON"
+	if !m.rctx.Empty() {
+		label = m.rctx.Request().BodyTypeLabel()
+	}
+	keyWidth := int(float64(m.width) * 0.4)
+	if keyWidth < 1 {
+		keyWidth = 1
+	}
+	key := lipgloss.NewStyle().
+		Width(keyWidth).
+		Foreground(lipgloss.Color(styles.KeyColor)).
+		Bold(true).
+		Render("Type")
+	return key + label
 }
 
 type authRow struct {
@@ -361,9 +465,21 @@ func (m *RequestPaneModel) handleDeleteAuth() tea.Cmd {
 	})
 }
 
-// ShowingAuth reports whether the auth form is the visible tab.
-func (m RequestPaneModel) ShowingAuth() bool {
-	return m.tab == requestAuthTab
+// HintKind selects the footer keys for the visible tab.
+// "auth", "body", and "form" have their own keys. Anything else uses the
+// param and header keys.
+func (m RequestPaneModel) HintKind() string {
+	switch m.tab {
+	case requestAuthTab:
+		return "auth"
+	case requestBodyTab:
+		if m.bodyIsForm() {
+			return "form"
+		}
+		return "body"
+	default:
+		return ""
+	}
 }
 
 // Refresh refreshes the table items based on the current tab.
@@ -372,6 +488,7 @@ func (m *RequestPaneModel) Refresh() {
 	if m.rctx.Empty() {
 		m.viewport.SetContent("")
 		m.table.SetRows(rows)
+		m.layoutWidgets()
 		return
 	}
 	switch m.tab {
@@ -391,12 +508,23 @@ func (m *RequestPaneModel) Refresh() {
 		}
 		m.table.SetRows(rows)
 	case requestBodyTab:
-		body := string(m.rctx.Request().Body)
-		body = styles.ColorizeJsonIfValid(body)
+		if m.bodyIsForm() {
+			for _, kv := range m.rctx.Request().Form {
+				rows = append(rows, row{kv.Key, kv.Value})
+			}
+			m.table.SetRows(rows)
+			m.viewport.SetContent("")
+			break
+		}
+		body := m.rctx.Request().Body
+		if m.rctx.Request().EffectiveBodyType() == internal.BodyJSON {
+			body = styles.ColorizeJsonIfValid(body)
+		}
 		m.viewport.SetContent(body)
 	default:
 		m.table.SetRows(rows)
 	}
+	m.layoutWidgets()
 }
 
 func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
@@ -426,6 +554,9 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 					case requestHeadersTab:
 						return m.handleUpdateHeader()
 					case requestBodyTab:
+						if m.bodyIsForm() {
+							return m.handleUpdateForm()
+						}
 						return m.handleUpdateBody()
 					case requestAuthTab:
 						return m.handleEditAuth()
@@ -437,6 +568,9 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 					case requestHeadersTab:
 						return m.handleNewHeader()
 					case requestBodyTab:
+						if m.bodyIsForm() {
+							return m.handleNewForm()
+						}
 						return m.handleUpdateBody()
 					}
 				case "d":
@@ -446,9 +580,16 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 					case requestHeadersTab:
 						return m.handleDeleteHeader()
 					case requestBodyTab:
+						if m.bodyIsForm() {
+							return m.handleDeleteForm()
+						}
 						return m.handleDeleteBody()
 					case requestAuthTab:
 						return m.handleDeleteAuth()
+					}
+				case "t":
+					if m.tab == requestBodyTab {
+						return m.openBodyTypeDialog()
 					}
 				}
 			}
@@ -462,10 +603,11 @@ func (m *RequestPaneModel) Update(msg tea.Msg) tea.Cmd {
 }
 
 // updateVisible sends the message to the widget on the current tab.
-// Params and Headers show the table. Body shows the scroller.
+// Params, headers, auth, and a form body show the table. A text body shows
+// the scroller.
 func (m *RequestPaneModel) updateVisible(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
-	if m.tab == requestBodyTab {
+	if m.tab == requestBodyTab && !m.bodyIsForm() {
 		m.viewport, cmd = m.viewport.Update(msg)
 		return cmd
 	}
@@ -497,8 +639,18 @@ func (m *RequestPaneModel) Click(x, y int) {
 		m.Refresh()
 		return
 	}
-	if y < 2 || m.tab == requestBodyTab || m.rctx.Empty() {
+	if y < 2 || m.rctx.Empty() {
 		return
+	}
+	if m.tab == requestBodyTab && !m.bodyIsForm() {
+		return
+	}
+	rowLine := y - 2
+	if m.bodyIsForm() {
+		if y < 3 {
+			return
+		}
+		rowLine = y - 3
 	}
 	var n int
 	switch m.tab {
@@ -508,8 +660,10 @@ func (m *RequestPaneModel) Click(x, y int) {
 		n = len(m.rctx.Request().Headers)
 	case requestAuthTab:
 		n = len(authRows(m.rctx.Request().Auth))
+	case requestBodyTab:
+		n = len(m.rctx.Request().Form)
 	}
-	index := visibleTableRow(m.table, y-2)
+	index := visibleTableRow(m.table, rowLine)
 	if index < 0 || index >= n {
 		return
 	}
@@ -521,7 +675,7 @@ func (m *RequestPaneModel) Scroll(delta int) {
 	if delta == 0 {
 		return
 	}
-	if m.tab == requestBodyTab {
+	if m.tab == requestBodyTab && !m.bodyIsForm() {
 		if delta < 0 {
 			m.viewport.ScrollUp(-delta)
 		} else {
@@ -544,7 +698,12 @@ func (m RequestPaneModel) View() string {
 		case requestParamsTab, requestHeadersTab, requestAuthTab:
 			text += m.table.View()
 		case requestBodyTab:
-			text += m.viewport.View()
+			text += m.bodyTypeLine() + "\n"
+			if m.bodyIsForm() {
+				text += m.table.View()
+			} else {
+				text += m.viewport.View()
+			}
 		}
 	}
 	return styles.RenderIn(m.generateStyle(), text)

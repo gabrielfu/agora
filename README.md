@@ -91,7 +91,8 @@ make test
 
 ### Features
 
-- [X] Send HTTP requests (only JSON body supported)
+- [X] Send HTTP requests
+    - JSON, text, XML, and form-urlencoded bodies
 - [X] Multiple collections
 - [X] All data saved locally
 - [X] Response history
@@ -107,6 +108,5 @@ make test
 - [ ] Environments
 - [ ] Request timeout
 - [ ] File upload
-- [ ] Non JSON body
 - [ ] Authentication helper
     - OAuth 2.0
