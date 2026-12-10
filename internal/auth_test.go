@@ -3,6 +3,7 @@ package internal
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -69,12 +70,6 @@ func TestAuthExecute(t *testing.T) {
 			wantHeader: "keep-me",
 		},
 		{
-			name:       "legacy string replaces authorization",
-			auth:       Auth{Legacy: "Bearer token"},
-			header:     "Authorization",
-			wantHeader: "Bearer token",
-		},
-		{
 			name:       "unknown kind sends nothing",
 			auth:       Auth{Type: "oauth", Token: "token"},
 			header:     "Authorization",
@@ -129,34 +124,6 @@ func TestAuthExecute(t *testing.T) {
 }
 
 func TestAuthYAML(t *testing.T) {
-	t.Run("legacy scalar round trip", func(t *testing.T) {
-		text := "id: a\nname: n\nmethod: GET\nurl: http://example.com\nauth: \"Bearer token\"\n"
-		var req Request
-		if err := yaml.Unmarshal([]byte(text), &req); err != nil {
-			t.Fatal(err)
-		}
-		if req.Auth.Legacy != "Bearer token" || req.Auth.Type != "" {
-			t.Fatalf("%+v", req.Auth)
-		}
-		out, err := yaml.Marshal(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(string(out), "type:") {
-			t.Fatalf("rewritten as a mapping:\n%s", out)
-		}
-		if !strings.Contains(string(out), "Bearer token") {
-			t.Fatalf("scalar dropped:\n%s", out)
-		}
-		var again Request
-		if err := yaml.Unmarshal(out, &again); err != nil {
-			t.Fatal(err)
-		}
-		if again.Auth.Legacy != "Bearer token" {
-			t.Fatalf("reloaded %+v", again.Auth)
-		}
-	})
-
 	t.Run("structured round trip", func(t *testing.T) {
 		req := NewRequest(http.MethodPost, "http://example.com").
 			WithName("named").
@@ -186,9 +153,6 @@ func TestAuthYAML(t *testing.T) {
 		if again.Auth.Type != AuthAPIKey || again.Auth.Key != "X-API-Key" || again.Auth.Value != "p@ss:word" || again.Auth.In != AuthInQuery {
 			t.Fatalf("reloaded %+v", again.Auth)
 		}
-		if again.Auth.Legacy != "" {
-			t.Fatalf("legacy %+v", again.Auth)
-		}
 	})
 
 	t.Run("empty auth is omitted", func(t *testing.T) {
@@ -204,8 +168,16 @@ func TestAuthYAML(t *testing.T) {
 	t.Run("a list is rejected", func(t *testing.T) {
 		text := "id: a\nmethod: GET\nurl: http://example.com\nauth:\n  - nope\n"
 		var req Request
-		if err := yaml.Unmarshal([]byte(text), &req); err == nil {
-			t.Fatal("expected an auth shape error")
+		if err := yaml.Unmarshal([]byte(text), &req); !errors.Is(err, errAuthShape) {
+			t.Fatalf("err %v", err)
+		}
+	})
+
+	t.Run("a string is rejected", func(t *testing.T) {
+		text := "id: a\nmethod: GET\nurl: http://example.com\nauth: \"Bearer token\"\n"
+		var req Request
+		if err := yaml.Unmarshal([]byte(text), &req); !errors.Is(err, errAuthShape) {
+			t.Fatalf("err %v", err)
 		}
 	})
 }
@@ -226,11 +198,6 @@ func TestSetKindDropsTheOtherKind(t *testing.T) {
 	auth.SetKind(AuthNone)
 	if auth != (Auth{}) {
 		t.Fatalf("none left %+v", auth)
-	}
-	auth = Auth{Legacy: "Bearer token"}
-	auth.SetKind(AuthBasic)
-	if auth.Legacy != "" || auth.Type != AuthBasic {
-		t.Fatalf("legacy stayed: %+v", auth)
 	}
 }
 

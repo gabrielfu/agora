@@ -135,26 +135,6 @@ func TestAuthTabEditsKindValueAndClear(t *testing.T) {
 	}
 }
 
-func TestLegacyAuthRowClearsToNone(t *testing.T) {
-	rctx := states.NewRequestContext()
-	pane := NewRequestPaneModel(rctx, states.NewDialogContext())
-	pane.SetWidth(48)
-	pane.SetHeight(12)
-	req := internal.NewRequest("GET", "http://example.com").WithAuth(internal.Auth{Legacy: "Bearer old"})
-	rctx.SetRequest(req)
-	pane.tab = requestAuthTab
-	pane.Refresh()
-	view := ansi.Strip(pane.View())
-	if !strings.Contains(view, "Authorization") || !strings.Contains(view, "Bearer old") {
-		t.Fatalf("view:\n%s", view)
-	}
-	pane.Update(press("j"))
-	cleared := applyUpdate(t, pane.Update(press("d")), req.Copy())
-	if cleared.Auth.Legacy != "" || cleared.Auth.Type != "" {
-		t.Fatalf("%+v", cleared.Auth)
-	}
-}
-
 func TestAuthAddToQuery(t *testing.T) {
 	rctx := states.NewRequestContext()
 	dctx := states.NewDialogContext()

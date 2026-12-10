@@ -10,7 +10,6 @@ Refire is a local terminal client. It stores request definitions (including auth
 | API key | Header or query parameter | `AuthAPIKey` + `In` |
 | Basic | `Authorization: Basic ...` | `AuthBasic` |
 | Bearer | `Authorization: Bearer ...` | `AuthBearer` |
-| Legacy scalar | Raw `Authorization` value until a kind is chosen | `Auth.Legacy` |
 
 There is no multi-user auth model for the app itself. Whoever can read the workspace files can read saved credentials.
 
