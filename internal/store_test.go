@@ -52,7 +52,7 @@ func TestCollectionNameValidation(t *testing.T) {
 	}
 }
 
-func TestRequestYAMLBodyRoundTripAndLegacyList(t *testing.T) {
+func TestRequestYAMLBodyRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	store, err := NewRequestFileStore(dir)
 	if err != nil {
@@ -82,17 +82,20 @@ func TestRequestYAMLBodyRoundTripAndLegacyList(t *testing.T) {
 	if loaded.Body != req.Body {
 		t.Fatalf("body %q", loaded.Body)
 	}
+}
 
-	legacy := "id: legacyid\nname: old\nmethod: POST\nurl: http://example.com\nbody:\n  - 123\n  - 34\n  - 97\n  - 34\n  - 58\n  - 49\n  - 125\n"
-	if err := os.WriteFile(filepath.Join(dir, "legacyid"), []byte(legacy), 0644); err != nil {
-		t.Fatal(err)
-	}
-	old, err := store.GetRequest("legacyid")
+func TestRequestYAMLBodyRejectsByteList(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewRequestFileStore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if old.Body != `{"a":1}` {
-		t.Fatalf("legacy body %q", old.Body)
+	text := "id: bytebody\nname: old\nmethod: POST\nurl: http://example.com\nbody:\n  - 123\n  - 34\n  - 97\n  - 34\n  - 58\n  - 49\n  - 125\n"
+	if err := os.WriteFile(filepath.Join(dir, "bytebody"), []byte(text), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetRequest("bytebody"); err == nil {
+		t.Fatal("expected a byte list body to be rejected")
 	}
 }
 
