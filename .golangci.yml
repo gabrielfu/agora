@@ -1,0 +1,37 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - govet
+  settings:
+    depguard:
+      rules:
+        internal-no-tui:
+          list-mode: lax
+          files:
+            - "**/internal/**/*.go"
+            - "!**/internal/**/*_test.go"
+          deny:
+            - pkg: "github.com/gabrielfu/refire/tui"
+              desc: "internal cannot import tui — move shared types into internal or keep UI code under tui. See docs/architecture/LAYERS.md"
+            - pkg: "github.com/gabrielfu/refire/tui/**"
+              desc: "internal cannot import tui — move shared types into internal or keep UI code under tui. See docs/architecture/LAYERS.md"
+        internal-tests-no-tui:
+          list-mode: lax
+          files:
+            - "**/internal/**/*_test.go"
+          deny:
+            - pkg: "github.com/gabrielfu/refire/tui"
+              desc: "internal tests cannot import tui. See docs/architecture/LAYERS.md"
+            - pkg: "github.com/gabrielfu/refire/tui/**"
+              desc: "internal tests cannot import tui. See docs/architecture/LAYERS.md"
+  exclusions:
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
